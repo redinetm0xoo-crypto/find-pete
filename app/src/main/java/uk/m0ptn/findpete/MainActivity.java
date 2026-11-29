@@ -1,0 +1,519 @@
+package uk.m0ptn.findpete;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.UnderlineSpan;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.osmdroid.config.Configuration;
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
+import org.osmdroid.util.GeoPoint;
+import org.osmdroid.views.MapView;
+import org.osmdroid.views.overlay.Marker;
+import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserFactory;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.StringReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends Activity {
+
+    // ---- Sources ----
+    static final String GARMIN_FEED = "https://share.garmin.com/Feed/Share/PeterNewman";
+    static final String CALLSIGN = "M0PTN";
+    // Pete's aprs.fi API key is injected at build time from the APRS_KEY repo secret (kept out of the public source).
+    static final String APRS_KEY = BuildConfig.APRS_KEY;
+    static final String REPO = "redinetm0xoo-crypto/find-pete";
+    static final long REFRESH_MS = 2 * 60 * 1000L;
+
+    /** One position fix from one source. */
+    static class Fix {
+        String source;   // "Garmin inReach" or "APRS"
+        String label;    // e.g. "M0PTN-9" or device type
+        double lat, lon;
+        long timeMs;     // time of the fix (UTC epoch ms)
+        String extra;    // optional message / comment
+    }
+
+    MapView map;
+    Marker marker;
+    TextView tvHeadline, tvWhen, tvSources, tvUpdate, tvStatus;
+    Button btnRefresh;
+    final Handler ui = new Handler(Looper.getMainLooper());
+    final ExecutorService pool = Executors.newFixedThreadPool(3);
+    Fix garmin, aprs;
+    String garminErr, aprsErr;
+    boolean loading, centredOnce;
+    long lastRefreshMs;
+
+    final Runnable autoRefresh = new Runnable() {
+        @Override public void run() {
+            refresh();
+            ui.postDelayed(this, REFRESH_MS);
+        }
+    };
+    final Runnable tick = new Runnable() {
+        @Override public void run() {
+            showResult();
+            ui.postDelayed(this, 30_000L);
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        Configuration.getInstance().setUserAgentValue("FindPete/" + BuildConfig.VERSION_NAME + " (" + getPackageName() + ")");
+        Configuration.getInstance().setOsmdroidBasePath(getCacheDir());
+        Configuration.getInstance().setOsmdroidTileCache(new java.io.File(getCacheDir(), "tiles"));
+        buildUi();
+        checkForUpdate();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        map.onResume();
+        ui.removeCallbacks(autoRefresh);
+        ui.removeCallbacks(tick);
+        ui.post(autoRefresh);
+        ui.postDelayed(tick, 30_000L);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        map.onPause();
+        ui.removeCallbacks(autoRefresh);
+        ui.removeCallbacks(tick);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        pool.shutdownNow();
+    }
+
+    // ------------------------------------------------------------------ UI
+
+    int dp(float v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+
+    TextView text(float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    void buildUi() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.WHITE);
+        root.setFitsSystemWindows(true);
+
+        // Title bar
+        TextView title = text(20, Color.WHITE, true);
+        title.setText("Find Pete");
+        title.setBackgroundColor(0xFF1565C0);
+        title.setPadding(dp(16), dp(12), dp(16), dp(12));
+        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        // Update banner (hidden until a newer release is found)
+        tvUpdate = text(14, Color.BLACK, true);
+        tvUpdate.setBackgroundColor(0xFFFFE082);
+        tvUpdate.setPadding(dp(16), dp(10), dp(16), dp(10));
+        tvUpdate.setVisibility(View.GONE);
+        root.addView(tvUpdate, new LinearLayout.LayoutParams(-1, -2));
+
+        // Map with OSM attribution overlay
+        FrameLayout mapBox = new FrameLayout(this);
+        map = new MapView(this);
+        map.setTileSource(TileSourceFactory.MAPNIK);
+        map.setMultiTouchControls(true);
+        map.setTilesScaledToDpi(true);
+        map.getController().setZoom(6.0);
+        map.getController().setCenter(new GeoPoint(52.5, -1.9)); // UK until a fix arrives
+        mapBox.addView(map, new FrameLayout.LayoutParams(-1, -1));
+        TextView osm = text(10, 0xFF333333, false);
+        osm.setText("© OpenStreetMap contributors");
+        osm.setBackgroundColor(0xCCFFFFFF);
+        osm.setPadding(dp(4), dp(1), dp(4), dp(1));
+        osm.setOnClickListener(v -> open("https://www.openstreetmap.org/copyright"));
+        FrameLayout.LayoutParams olp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        mapBox.addView(osm, olp);
+        root.addView(mapBox, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // Info panel
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(10), dp(16), dp(6));
+
+        tvHeadline = text(18, 0xFF0D47A1, true);
+        tvHeadline.setText("Looking for Pete…");
+        panel.addView(tvHeadline);
+
+        tvWhen = text(15, Color.BLACK, false);
+        panel.addView(tvWhen);
+
+        tvSources = text(13, 0xFF444444, false);
+        tvSources.setPadding(0, dp(6), 0, 0);
+        panel.addView(tvSources);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, 0);
+        btnRefresh = new Button(this);
+        btnRefresh.setText("Refresh");
+        btnRefresh.setAllCaps(false);
+        btnRefresh.setOnClickListener(v -> refresh());
+        row.addView(btnRefresh);
+        tvStatus = text(12, 0xFF777777, false);
+        tvStatus.setPadding(dp(12), 0, 0, 0);
+        row.addView(tvStatus, new LinearLayout.LayoutParams(0, -2, 1f));
+        panel.addView(row);
+        root.addView(panel, new LinearLayout.LayoutParams(-1, -2));
+
+        // Footer: "Built by M0PTN  |  v1.0"
+        LinearLayout foot = new LinearLayout(this);
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(Gravity.CENTER);
+        foot.setBackgroundColor(0xFFF1F1F1);
+        foot.setPadding(0, dp(8), 0, dp(8));
+        TextView built = text(13, 0xFF555555, false);
+        built.setText("Built by ");
+        TextView call = text(13, 0xFF1565C0, true);
+        call.setText(underline(CALLSIGN));
+        call.setOnClickListener(v -> open("https://www.qrz.com/db/" + CALLSIGN));
+        TextView sep = text(13, 0xFF555555, false);
+        sep.setText("  |  ");
+        TextView ver = text(13, 0xFF1565C0, true);
+        ver.setText(underline("v" + BuildConfig.VERSION_NAME));
+        ver.setOnClickListener(v -> showHistory());
+        foot.addView(built);
+        foot.addView(call);
+        foot.addView(sep);
+        foot.addView(ver);
+        root.addView(foot, new LinearLayout.LayoutParams(-1, -2));
+
+        setContentView(root);
+    }
+
+    SpannableString underline(String s) {
+        SpannableString ss = new SpannableString(s);
+        ss.setSpan(new UnderlineSpan(), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return ss;
+    }
+
+    void open(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception ignored) { }
+    }
+
+    void showHistory() {
+        String body;
+        try (InputStream in = getAssets().open("version_history.txt")) {
+            body = new String(readAll(in), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            body = "Version history unavailable.";
+        }
+        TextView t = text(14, Color.BLACK, false);
+        t.setText(body);
+        t.setPadding(dp(20), dp(12), dp(20), dp(12));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this)
+                .setTitle("Version History")
+                .setView(sv)
+                .setPositiveButton("Back", null)
+                .show();
+    }
+
+    // ------------------------------------------------------------------ Fetching
+
+    void refresh() {
+        if (loading) return;
+        loading = true;
+        btnRefresh.setEnabled(false);
+        tvStatus.setText("Checking Garmin and APRS…");
+        pool.execute(() -> {
+            Fix g = null, a = null;
+            String ge = null, ae = null;
+            try { g = fetchGarmin(); } catch (Exception e) { ge = shortErr(e); }
+            try { a = fetchAprs(); } catch (Exception e) { ae = shortErr(e); }
+            final Fix fg = g, fa = a;
+            final String fge = ge, fae = ae;
+            ui.post(() -> {
+                // Keep the previous fix if a source fails this time.
+                if (fg != null || fge == null) garmin = fg; garminErr = fge;
+                if (fa != null || fae == null) aprs = fa; aprsErr = fae;
+                loading = false;
+                lastRefreshMs = System.currentTimeMillis();
+                btnRefresh.setEnabled(true);
+                showResult();
+            });
+        });
+    }
+
+    static String shortErr(Exception e) {
+        String m = e.getMessage();
+        if (m == null || m.isEmpty()) m = e.getClass().getSimpleName();
+        return m.length() > 80 ? m.substring(0, 80) : m;
+    }
+
+    static byte[] readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        int n;
+        while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+        return bo.toByteArray();
+    }
+
+    static String httpGet(String url, String accept) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(20000);
+        c.setRequestProperty("User-Agent", "FindPete/" + BuildConfig.VERSION_NAME + " (+https://github.com/" + REPO + ")");
+        if (accept != null) c.setRequestProperty("Accept", accept);
+        try {
+            int code = c.getResponseCode();
+            if (code != 200) throw new Exception("HTTP " + code);
+            try (InputStream in = c.getInputStream()) {
+                return new String(readAll(in), StandardCharsets.UTF_8);
+            }
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    /** Latest timestamped point in Pete's Garmin MapShare KML feed. */
+    static Fix fetchGarmin() throws Exception {
+        String kml = httpGet(GARMIN_FEED, "application/vnd.google-earth.kml+xml, */*");
+        XmlPullParserFactory f = XmlPullParserFactory.newInstance();
+        f.setNamespaceAware(false);
+        XmlPullParser p = f.newPullParser();
+        p.setInput(new StringReader(kml));
+
+        Fix best = null;
+        boolean inPlacemark = false;
+        String when = null, coords = null, dataName = null, device = null, text = null, tag = null;
+        for (int ev = p.getEventType(); ev != XmlPullParser.END_DOCUMENT; ev = p.next()) {
+            if (ev == XmlPullParser.START_TAG) {
+                tag = p.getName();
+                if ("Placemark".equals(tag)) {
+                    inPlacemark = true;
+                    when = coords = device = text = null;
+                } else if ("Data".equals(tag)) {
+                    dataName = p.getAttributeValue(null, "name");
+                }
+            } else if (ev == XmlPullParser.TEXT && inPlacemark && tag != null) {
+                String v = p.getText().trim();
+                if (v.isEmpty()) continue;
+                if ("when".equals(tag)) when = v;
+                else if ("coordinates".equals(tag) && coords == null) coords = v;
+                else if ("value".equals(tag) && dataName != null) {
+                    if ("Device Type".equals(dataName)) device = v;
+                    else if ("Text".equals(dataName)) text = v;
+                }
+            } else if (ev == XmlPullParser.END_TAG) {
+                if ("Placemark".equals(p.getName())) {
+                    inPlacemark = false;
+                    // Only points with a timestamp (the track-log line has none).
+                    if (when != null && coords != null) {
+                        String[] c = coords.trim().split("\\s+")[0].split(",");
+                        Fix fx = new Fix();
+                        fx.source = "Garmin inReach";
+                        fx.lon = Double.parseDouble(c[0]);
+                        fx.lat = Double.parseDouble(c[1]);
+                        fx.timeMs = parseIsoUtc(when);
+                        fx.label = device != null ? device : "MapShare";
+                        fx.extra = text;
+                        if (best == null || fx.timeMs > best.timeMs) best = fx;
+                    }
+                } else if ("Data".equals(p.getName())) {
+                    dataName = null;
+                }
+                tag = null;
+            }
+        }
+        if (best == null) throw new Exception("no points in feed");
+        return best;
+    }
+
+    static long parseIsoUtc(String s) throws Exception {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return f.parse(s.length() >= 19 ? s.substring(0, 19) : s).getTime();
+    }
+
+    /** Newest aprs.fi position across M0PTN and M0PTN-1 … M0PTN-15 (the API has no wildcard search). */
+    static Fix fetchAprs() throws Exception {
+        if (APRS_KEY == null || APRS_KEY.isEmpty()) throw new Exception("no aprs.fi API key in this build");
+        StringBuilder names = new StringBuilder(CALLSIGN);
+        for (int i = 1; i <= 15; i++) names.append(',').append(CALLSIGN).append('-').append(i);
+        String url = "https://api.aprs.fi/api/get?name=" + names + "&what=loc&apikey=" + APRS_KEY + "&format=json";
+        JSONObject o = new JSONObject(httpGet(url, "application/json"));
+        if (!"ok".equals(o.optString("result"))) {
+            throw new Exception("aprs.fi: " + o.optString("description", o.optString("result")));
+        }
+        JSONArray es = o.optJSONArray("entries");
+        Fix best = null;
+        if (es != null) {
+            for (int i = 0; i < es.length(); i++) {
+                JSONObject e = es.getJSONObject(i);
+                if (!e.has("lat") || !e.has("lng")) continue;
+                // lasttime = last time the station reported at this position; fall back to time.
+                long t = e.optLong("lasttime", e.optLong("time", 0)) * 1000L;
+                Fix fx = new Fix();
+                fx.source = "APRS";
+                fx.label = e.optString("name", CALLSIGN);
+                fx.lat = Double.parseDouble(e.getString("lat"));
+                fx.lon = Double.parseDouble(e.getString("lng"));
+                fx.timeMs = t;
+                String cm = e.optString("comment", "");
+                fx.extra = cm.isEmpty() ? null : cm;
+                if (best == null || fx.timeMs > best.timeMs) best = fx;
+            }
+        }
+        return best; // null = no positions found (not an error)
+    }
+
+    // ------------------------------------------------------------------ Showing
+
+    static String fmtTime(long ms) {
+        SimpleDateFormat f = new SimpleDateFormat("EEE d MMM yyyy, HH:mm z", Locale.UK);
+        f.setTimeZone(TimeZone.getDefault());
+        return f.format(new Date(ms));
+    }
+
+    static String ago(long ms) {
+        long s = Math.max(0, (System.currentTimeMillis() - ms) / 1000);
+        if (s < 90) return "just now";
+        long m = s / 60;
+        if (m < 90) return m + " min ago";
+        long h = m / 60;
+        if (h < 48) return h + " hours ago";
+        long d = h / 24;
+        return d + " days ago";
+    }
+
+    String describe(String name, Fix f, String err) {
+        if (f != null) {
+            String s = name + ": " + fmtTime(f.timeMs) + " (" + ago(f.timeMs) + ")";
+            if (err != null) s += " – latest check failed: " + err;
+            return s;
+        }
+        if (err != null) return name + ": couldn't check – " + err;
+        return name + ": no position found";
+    }
+
+    void showResult() {
+        if (tvSources == null) return;
+        Fix best = garmin;
+        if (aprs != null && (best == null || aprs.timeMs > best.timeMs)) best = aprs;
+
+        tvSources.setText(describe("Garmin", garmin, garminErr) + "\n"
+                + describe("APRS (" + CALLSIGN + ", -1…-15)", aprs, aprsErr));
+        if (lastRefreshMs > 0) tvStatus.setText("Checked " + ago(lastRefreshMs) + " · auto every 2 min");
+
+        if (best == null) {
+            if (lastRefreshMs > 0) {
+                tvHeadline.setText("No location found");
+                tvWhen.setText("");
+            }
+            return;
+        }
+        String who = "APRS".equals(best.source) ? "APRS " + best.label : best.source;
+        tvHeadline.setText("Last seen via " + who);
+        tvWhen.setText(fmtTime(best.timeMs) + "  ·  " + ago(best.timeMs)
+                + String.format(Locale.UK, "\n%.5f, %.5f", best.lat, best.lon));
+
+        GeoPoint gp = new GeoPoint(best.lat, best.lon);
+        if (marker == null) {
+            marker = new Marker(map);
+            marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
+            map.getOverlays().add(marker);
+        }
+        marker.setPosition(gp);
+        marker.setTitle("Pete – " + who);
+        marker.setSnippet(fmtTime(best.timeMs) + (best.extra != null ? "<br>" + best.extra : ""));
+        if (!centredOnce) {
+            map.getController().setZoom(14.0);
+            centredOnce = true;
+        }
+        map.getController().animateTo(gp);
+        map.invalidate();
+    }
+
+    // ------------------------------------------------------------------ Update check
+
+    void checkForUpdate() {
+        pool.execute(() -> {
+            try {
+                JSONObject r = new JSONObject(httpGet("https://api.github.com/repos/" + REPO + "/releases/latest",
+                        "application/vnd.github+json"));
+                String tag = r.optString("tag_name", "").replaceFirst("^[vV]", "");
+                if (tag.isEmpty() || compareVersions(tag, BuildConfig.VERSION_NAME) <= 0) return;
+                String link = r.optString("html_url", "https://github.com/" + REPO + "/releases/latest");
+                JSONArray assets = r.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject a = assets.getJSONObject(i);
+                        if (a.optString("name").endsWith(".apk")) { link = a.optString("browser_download_url", link); break; }
+                    }
+                }
+                final String fl = link;
+                ui.post(() -> {
+                    tvUpdate.setText("Update available: v" + tag + " – tap to download");
+                    tvUpdate.setOnClickListener(v -> open(fl));
+                    tvUpdate.setVisibility(View.VISIBLE);
+                });
+            } catch (Exception ignored) { }
+        });
+    }
+
+    static int compareVersions(String a, String b) {
+        String[] x = a.split("\\."), y = b.split("\\.");
+        for (int i = 0; i < Math.max(x.length, y.length); i++) {
+            int p = i < x.length ? parseIntSafe(x[i]) : 0;
+            int q = i < y.length ? parseIntSafe(y[i]) : 0;
+            if (p != q) return Integer.compare(p, q);
+        }
+        return 0;
+    }
+
+    static int parseIntSafe(String s) {
+        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); } catch (Exception e) { return 0; }
+    }
+}
