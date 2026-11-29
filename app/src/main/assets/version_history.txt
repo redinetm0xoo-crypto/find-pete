@@ -1,3 +1,8 @@
+v1.1 - 29 Nov 2026
+- New "APRS route" tab: aprs.fi's live map showing the route (track) of every M0PTN suffix heard recently.
+- The time range covers the newest APRS position (24 hours, stepping up to 7 days if the last report is older).
+- "Latest position" tab is the v1.0 map, unchanged.
+
 v1.0 - 29 Nov 2026
 First release.
 - Map showing Pete's most recent position from either Garmin inReach (MapShare) or APRS (aprs.fi).
