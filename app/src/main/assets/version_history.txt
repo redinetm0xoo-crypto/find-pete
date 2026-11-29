@@ -1,0 +1,7 @@
+v1.0 - 29 Nov 2026
+First release.
+- Map showing Pete's most recent position from either Garmin inReach (MapShare) or APRS (aprs.fi).
+- APRS checks M0PTN and every SSID M0PTN-1 to M0PTN-15.
+- Shows the date, time and age of the last update, and which source it came from.
+- Refreshes on opening, every 2 minutes while open, and with the Refresh button.
+- Update check: shows a banner when a newer version is published on GitHub.
