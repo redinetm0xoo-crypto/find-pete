@@ -16,6 +16,8 @@ android {
         targetSdk 35
         versionCode appVersionCode
         versionName appVersionName
+        // aprs.fi API key from the APRS_KEY repo secret (set by the workflow as FP_APRS_KEY).
+        buildConfigField 'String', 'APRS_KEY', '"' + (System.getenv('FP_APRS_KEY') ?: '') + '"'
     }
 
     signingConfigs {
