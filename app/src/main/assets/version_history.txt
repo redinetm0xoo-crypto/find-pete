@@ -1,3 +1,7 @@
+v1.2 - 29 Nov 2026
+- Fixed Garmin: the MapShare feed starts with an invisible byte order mark, which made the app report
+  "Unexpected token" instead of reading Pete's Garmin position.
+
 v1.1 - 29 Nov 2026
 - New "APRS route" tab: aprs.fi's live map showing the route (track) of every M0PTN suffix heard recently.
 - The time range covers the newest APRS position (24 hours, stepping up to 7 days if the last report is older).
