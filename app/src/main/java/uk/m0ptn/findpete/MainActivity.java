@@ -15,6 +15,9 @@ import android.text.style.UnderlineSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -38,7 +41,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
@@ -65,6 +70,11 @@ public class MainActivity extends Activity {
 
     MapView map;
     Marker marker;
+    WebView aprsWeb;
+    TextView tabLatest, tabRoute;
+    boolean showingRoute;
+    String aprsWebUrl;                       // URL currently loaded in the aprs.fi view
+    List<Fix> aprsAll = new ArrayList<>();   // latest fix of every APRS suffix found
     TextView tvHeadline, tvWhen, tvSources, tvUpdate, tvStatus;
     Button btnRefresh;
     final Handler ui = new Handler(Looper.getMainLooper());
@@ -101,6 +111,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         map.onResume();
+        aprsWeb.onResume();
         ui.removeCallbacks(autoRefresh);
         ui.removeCallbacks(tick);
         ui.post(autoRefresh);
@@ -111,6 +122,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         map.onPause();
+        aprsWeb.onPause();
         ui.removeCallbacks(autoRefresh);
         ui.removeCallbacks(tick);
     }
@@ -119,6 +131,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         pool.shutdownNow();
+        aprsWeb.destroy();
     }
 
     // ------------------------------------------------------------------ UI
@@ -155,6 +168,18 @@ public class MainActivity extends Activity {
         tvUpdate.setVisibility(View.GONE);
         root.addView(tvUpdate, new LinearLayout.LayoutParams(-1, -2));
 
+        // Tabs: our own "latest position" map, or aprs.fi's live map with the APRS route
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setBackgroundColor(0xFF0D47A1);
+        tabLatest = tab("Latest position");
+        tabRoute = tab("APRS route");
+        tabLatest.setOnClickListener(v -> showRoute(false));
+        tabRoute.setOnClickListener(v -> showRoute(true));
+        tabs.addView(tabLatest, new LinearLayout.LayoutParams(0, -2, 1f));
+        tabs.addView(tabRoute, new LinearLayout.LayoutParams(0, -2, 1f));
+        root.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
+
         // Map with OSM attribution overlay
         FrameLayout mapBox = new FrameLayout(this);
         map = new MapView(this);
@@ -171,7 +196,19 @@ public class MainActivity extends Activity {
         osm.setOnClickListener(v -> open("https://www.openstreetmap.org/copyright"));
         FrameLayout.LayoutParams olp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         mapBox.addView(osm, olp);
+
+        // aprs.fi live map (hidden until the "APRS route" tab is chosen)
+        aprsWeb = new WebView(this);
+        WebSettings ws = aprsWeb.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setBuiltInZoomControls(true);
+        ws.setDisplayZoomControls(false);
+        aprsWeb.setWebViewClient(new WebViewClient()); // keep aprs.fi inside the app
+        aprsWeb.setVisibility(View.GONE);
+        mapBox.addView(aprsWeb, new FrameLayout.LayoutParams(-1, -1));
         root.addView(mapBox, new LinearLayout.LayoutParams(-1, 0, 1f));
+        setTabColours();
 
         // Info panel
         LinearLayout panel = new LinearLayout(this);
@@ -229,6 +266,59 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    TextView tab(String label) {
+        TextView t = text(15, Color.WHITE, true);
+        t.setText(label);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(8), dp(10), dp(8), dp(10));
+        return t;
+    }
+
+    void setTabColours() {
+        tabLatest.setBackgroundColor(showingRoute ? 0xFF0D47A1 : 0xFF1E88E5);
+        tabRoute.setBackgroundColor(showingRoute ? 0xFF1E88E5 : 0xFF0D47A1);
+        tabLatest.setTextColor(showingRoute ? 0xFFB0C4E8 : Color.WHITE);
+        tabRoute.setTextColor(showingRoute ? Color.WHITE : 0xFFB0C4E8);
+    }
+
+    void showRoute(boolean route) {
+        showingRoute = route;
+        setTabColours();
+        map.setVisibility(route ? View.GONE : View.VISIBLE);
+        aprsWeb.setVisibility(route ? View.VISIBLE : View.GONE);
+        if (route) loadAprsRoute(false);
+    }
+
+    static final long[] APRS_RANGES = {86400, 172800, 259200, 345600, 432000, 518400, 604800}; // aprs.fi's own choices
+
+    /** aprs.fi map URL showing every recently heard suffix with its track (route) over a time range that reaches the newest fix. */
+    String aprsRouteUrl() {
+        Fix newest = null;
+        for (Fix f : aprsAll) if (newest == null || f.timeMs > newest.timeMs) newest = f;
+        long range = APRS_RANGES[APRS_RANGES.length - 1];
+        if (newest != null) {
+            long need = (System.currentTimeMillis() - newest.timeMs) / 1000 + 3600;
+            for (long r : APRS_RANGES) if (r >= need) { range = r; break; }
+        }
+        StringBuilder calls = new StringBuilder();
+        long cutoff = System.currentTimeMillis() - range * 1000L;
+        for (Fix f : aprsAll) {
+            if (f.timeMs < cutoff) continue; // too old to have a route in this range
+            if (calls.length() > 0) calls.append("%2C");
+            calls.append("a%2F").append(f.label);
+        }
+        if (calls.length() == 0) calls.append("a%2F").append(newest != null ? newest.label : CALLSIGN);
+        return "https://aprs.fi/?call=" + calls + "&timerange=" + range + "&tail=" + range;
+    }
+
+    void loadAprsRoute(boolean force) {
+        String url = aprsRouteUrl();
+        if (force || !url.equals(aprsWebUrl)) {
+            aprsWebUrl = url;
+            aprsWeb.loadUrl(url);
+        }
+    }
+
     SpannableString underline(String s) {
         SpannableString ss = new SpannableString(s);
         ss.setSpan(new UnderlineSpan(), 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -270,18 +360,22 @@ public class MainActivity extends Activity {
         pool.execute(() -> {
             Fix g = null, a = null;
             String ge = null, ae = null;
+            List<Fix> all = new ArrayList<>();
             try { g = fetchGarmin(); } catch (Exception e) { ge = shortErr(e); }
-            try { a = fetchAprs(); } catch (Exception e) { ae = shortErr(e); }
+            try { a = fetchAprs(all); } catch (Exception e) { ae = shortErr(e); }
             final Fix fg = g, fa = a;
             final String fge = ge, fae = ae;
             ui.post(() -> {
                 // Keep the previous fix if a source fails this time.
-                if (fg != null || fge == null) garmin = fg; garminErr = fge;
-                if (fa != null || fae == null) aprs = fa; aprsErr = fae;
+                if (fg != null || fge == null) garmin = fg;
+                garminErr = fge;
+                if (fa != null || fae == null) { aprs = fa; aprsAll = all; }
+                aprsErr = fae;
                 loading = false;
                 lastRefreshMs = System.currentTimeMillis();
                 btnRefresh.setEnabled(true);
                 showResult();
+                if (showingRoute) loadAprsRoute(false);
             });
         });
     }
@@ -378,7 +472,7 @@ public class MainActivity extends Activity {
     }
 
     /** Newest aprs.fi position across M0PTN and M0PTN-1 … M0PTN-15 (the API has no wildcard search). */
-    static Fix fetchAprs() throws Exception {
+    static Fix fetchAprs(List<Fix> all) throws Exception {
         if (APRS_KEY == null || APRS_KEY.isEmpty()) throw new Exception("no aprs.fi API key in this build");
         StringBuilder names = new StringBuilder(CALLSIGN);
         for (int i = 1; i <= 15; i++) names.append(',').append(CALLSIGN).append('-').append(i);
@@ -403,6 +497,7 @@ public class MainActivity extends Activity {
                 fx.timeMs = t;
                 String cm = e.optString("comment", "");
                 fx.extra = cm.isEmpty() ? null : cm;
+                all.add(fx);
                 if (best == null || fx.timeMs > best.timeMs) best = fx;
             }
         }
