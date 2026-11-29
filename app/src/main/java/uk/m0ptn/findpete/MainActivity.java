@@ -414,6 +414,10 @@ public class MainActivity extends Activity {
     /** Latest timestamped point in Pete's Garmin MapShare KML feed. */
     static Fix fetchGarmin() throws Exception {
         String kml = httpGet(GARMIN_FEED, "application/vnd.google-earth.kml+xml, */*");
+        // Garmin's feed starts with a UTF-8 byte order mark; the XML parser rejects anything before <?xml.
+        int start = 0;
+        while (start < kml.length() && (kml.charAt(start) == '\uFEFF' || Character.isWhitespace(kml.charAt(start)))) start++;
+        kml = kml.substring(start);
         XmlPullParserFactory f = XmlPullParserFactory.newInstance();
         f.setNamespaceAware(false);
         XmlPullParser p = f.newPullParser();
