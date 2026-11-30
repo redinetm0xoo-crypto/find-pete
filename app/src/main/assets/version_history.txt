@@ -1,3 +1,9 @@
+v2.1 - 30 Nov 2026 (Android app and web app)
+- Web app now draws the full APRS route from the last 24 hours, the same route the Android app shows.
+  The Android app reads it from aprs.fi's map (as before) and also sends it to the Find Pete relay,
+  so the web map is up to date whenever the app has been open. The relay's own 5-minute log fills
+  in any time after that.
+
 v2.0 - 30 Nov 2026 (Android app and web app)
 - The Android app and the web app now share one version number (the web app was web v1.0 / v1.1).
 - Short blue / green line next to the Garmin and APRS status rows, as a key for the map tracks.
