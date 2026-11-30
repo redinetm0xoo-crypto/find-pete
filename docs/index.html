@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Find Pete</title>
+<meta name="description" content="Pete (M0PTN)'s latest position from Garmin inReach and APRS">
+<meta name="theme-color" content="#0f1a30">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+:root{--bg:#0b1220;--card:#131c2e;--hdr:#0f1a30;--line:#24314a;--tx:#e6edf7;--mut:#93a3bd;--acc:#f5a524;--accd:#1a1200;--good:#22c55e;--bad:#ef4444;--btn2:#24314a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+body{display:flex;flex-direction:column;height:100dvh}
+header{background:var(--hdr);display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+header img{width:40px;height:40px;border-radius:10px}
+header h1{margin:0;font-size:20px}
+header .sub{color:var(--acc);font-size:12px;font-weight:700;letter-spacing:.5px}
+nav{display:flex;background:var(--hdr);border-bottom:1px solid var(--line)}
+nav button{flex:1;background:none;border:0;color:var(--mut);font:700 14px inherit;font-family:inherit;padding:12px 4px 9px;border-bottom:3px solid transparent;cursor:pointer}
+nav button.on{color:var(--tx);border-bottom-color:var(--acc)}
+main{flex:1;position:relative;min-height:0}
+#map{position:absolute;inset:0}
+#msg{position:absolute;inset:0;overflow:auto;padding:16px;display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+#info{padding:10px 12px;background:var(--bg)}
+#head{display:flex;align-items:baseline;gap:10px}
+#headline{font-weight:700;font-size:16px;flex:1}
+#headline.link{color:var(--acc);text-decoration:underline;cursor:pointer}
+#dist{color:var(--acc);font-weight:700;font-size:15px;white-space:nowrap}
+#when{color:var(--mut);font-size:13px;margin-top:3px;white-space:pre-line}
+.row{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;margin-top:6px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--line);flex:none}
+.btns{display:flex;align-items:center;gap:8px;margin-top:10px}
+.btn{border:0;border-radius:10px;padding:10px 16px;font:700 15px inherit;font-family:inherit;cursor:pointer;background:var(--btn2);color:var(--tx)}
+.btn.pri{background:var(--acc);color:var(--accd)}
+.btn:disabled{opacity:.55;cursor:default}
+#status{color:var(--mut);font-size:12px;margin-left:4px}
+footer{background:var(--hdr);border-top:1px solid var(--line);text-align:center;padding:9px;font-size:13px;color:var(--mut)}
+footer a{color:var(--acc);font-weight:700;cursor:pointer}
+label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
+input,textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:15px inherit;font-family:inherit}
+textarea{min-height:110px;resize:vertical}
+.hint{font-size:12px;color:var(--mut);margin-top:5px}
+#warn{color:var(--bad);font-size:14px;margin-top:12px;display:none}
+#result{font-size:14px;margin-top:12px;display:none}
+.ttl{font-size:18px;font-weight:700;margin:0 0 6px}
+.p{font-size:13px;color:var(--mut);margin:0}
+#hist{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:2000}
+#hist .card{max-width:520px;width:100%;max-height:80vh;overflow:auto}
+#hist pre{white-space:pre-wrap;font:13px/1.45 inherit;font-family:inherit;color:var(--tx);margin:8px 0 12px}
+.leaflet-container{background:#dfe6ee}
+.pete{background:none;border:0}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt="">
+  <div><h1>Find Pete</h1><div class="sub">M0PTN · GARMIN + APRS</div></div>
+</header>
+<nav><button id="t0" class="on">Map</button><button id="t1">Message</button></nav>
+<main>
+  <div id="map"></div>
+  <div id="msg">
+    <div class="card">
+      <p class="ttl">Message Pete</p>
+      <p class="p">Sent by satellite to Pete's Garmin inReach (GPSMAP 66i). It arrives when the device next checks for messages.</p>
+      <label for="from">Your mobile or email (for Pete's reply)</label>
+      <input id="from" type="text" inputmode="email" autocomplete="tel" value="+44">
+      <div class="hint">Mobile numbers need + and the country code.</div>
+      <label for="text">Message</label>
+      <textarea id="text" maxlength="160"></textarea>
+      <div class="hint" id="left">160 characters remaining</div>
+      <div id="warn">Pete's Garmin inReach hasn't logged a location in the last 24 hours, so it's quite unlikely it is in use at the moment.</div>
+      <div class="btns"><button class="btn pri" id="send">Send to Pete's inReach</button></div>
+      <div id="result"></div>
+    </div>
+  </div>
+</main>
+<div id="info">
+  <div class="card">
+    <div id="head"><div id="headline">Checking…</div><div id="dist"></div></div>
+    <div id="when"></div>
+    <div class="row"><span class="dot" id="dg"></span><span id="rg">Garmin: checking…</span></div>
+    <div class="row"><span class="dot" id="da"></span><span id="ra">APRS (M0PTN, -1…-15): checking…</span></div>
+    <div class="btns"><button class="btn" id="refresh">Refresh</button><span id="status"></span></div>
+  </div>
+</div>
+<footer>Built by <a href="https://www.qrz.com/db/M0PTN" target="_blank" rel="noopener">M0PTN</a> &nbsp;|&nbsp; <a id="ver">v1.0</a></footer>
+<div id="hist"><div class="card"><p class="ttl">Version history</p><pre>Web v1.0 - 30 Nov 2026
+- First web version of Find Pete, same look as the Android app (v1.8).
+- Map tab: Pete&#x27;s latest position (symbol by source, ring blue = Garmin inReach, green = APRS),
+  his Garmin inReach track from the last 24 hours in blue, and your own position as a blue dot
+  with the straight-line distance to Pete (if you allow location).
+- Message tab: send Pete a message on his inReach. Your reply number box starts with +44.
+- Refreshes every minute. Data comes through the Find Pete relay (Google Apps Script),
+  because browsers can&#x27;t read Garmin MapShare or aprs.fi directly.
+- Not shown on the web: Pete&#x27;s home, and the APRS route (only the Android app can read it).</pre><button class="btn" id="histclose">Close</button></div></div>
+
+<script>
+"use strict";
+var RELAY = "https://script.google.com/macros/s/AKfycbxZfH3-i5gn8EpMj-OHYhbXl59OaQ1d3YyVqn_6COTo3sq_WCIaLfbrXjOSXpuu7qU-/exec";
+var MAPSHARE_PAGE = "https://share.garmin.com/PeterNewman";
+var CALLSIGN = "M0PTN", DAY = 864e5, TWO_H = 72e5, REFRESH = 60e3;
+var C = {good:"#22c55e", amb:"#f5a524", bad:"#ef4444", aprs:"#22c55e", garmin:"#1d6fe5"};
+var SVG = {gps:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#1d6fe5\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#1d6fe5\" stroke-width=\"5\"/>\n\n<ellipse cx=\"67\" cy=\"118\" rx=\"26\" ry=\"4\" fill=\"#e3e6ea\"/>\n<g transform=\"translate(64,64)\">\n<rect x=\"-18\" y=\"-66\" width=\"14\" height=\"22\" rx=\"4\" fill=\"#1f2124\"/>\n<rect x=\"-16\" y=\"-63\" width=\"3\" height=\"16\" rx=\"1.5\" fill=\"#4a4f56\"/>\n<rect x=\"9\" y=\"-56\" width=\"11\" height=\"8\" rx=\"2\" fill=\"#e0682b\"/>\n<rect x=\"-22\" y=\"-46\" width=\"52\" height=\"98\" rx=\"11\" fill=\"#17191c\"/>\n<rect x=\"-26\" y=\"-50\" width=\"50\" height=\"98\" rx=\"11\" fill=\"#3b3f45\"/>\n<rect x=\"-24\" y=\"-46\" width=\"4\" height=\"88\" rx=\"2\" fill=\"#5c6168\"/>\n<rect x=\"-20\" y=\"-41\" width=\"38\" height=\"46\" rx=\"4\" fill=\"#0e0f11\"/>\n<rect x=\"-17\" y=\"-38\" width=\"32\" height=\"40\" rx=\"2\" fill=\"#a9d8a4\"/>\n<path d=\"M-17 -20 C-8 -24 -2 -12 6 -16 S12 -26 15 -24\" fill=\"none\" stroke=\"#4a90c8\" stroke-width=\"2.5\"/>\n<path d=\"M-17 -6 L15 -30 M-6 2 L4 -38\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"1.6\"/>\n<path d=\"M-1 -11 L3 -3 L-5 -3 Z\" fill=\"#d23c2e\"/>\n<rect x=\"-17\" y=\"-38\" width=\"32\" height=\"6\" fill=\"#2f3a2f\" opacity=\"0.55\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"10\" fill=\"#26282c\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"6\" fill=\"#3f444b\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"2.5\" fill=\"#6b7178\"/>\n<rect x=\"-21\" y=\"10\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"10\" y=\"10\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"-21\" y=\"37\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"10\" y=\"37\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<path d=\"M-26 -20 h-2 M-26 -14 h-2 M-26 -8 h-2 M22 -20 h2 M22 -14 h2 M22 -8 h2\" fill=\"none\" stroke=\"#1f2124\" stroke-width=\"2\"/>\n</g>\n</svg>", radio:"<svg viewBox=\"0 0 128 196\">\n<g transform=\"translate(0,46)\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<ellipse cx=\"67\" cy=\"118\" rx=\"24\" ry=\"4\" fill=\"#e3e6ea\"/>\n<g transform=\"translate(64,68)\">\n<rect x=\"-17\" y=\"-110\" width=\"9\" height=\"66\" rx=\"4.5\" fill=\"#141414\"/>\n<rect x=\"-15\" y=\"-107\" width=\"2\" height=\"58\" rx=\"1\" fill=\"#3a3a3a\"/>\n<rect x=\"-18\" y=\"-50\" width=\"11\" height=\"7\" rx=\"2\" fill=\"#262626\"/>\n<rect x=\"-4\" y=\"-55\" width=\"12\" height=\"12\" rx=\"2\" fill=\"#2a2a2a\"/>\n<path d=\"M-4 -52 h12 M-4 -49 h12 M-4 -46 h12\" fill=\"none\" stroke=\"#454545\" stroke-width=\"1\"/>\n<rect x=\"11\" y=\"-52\" width=\"9\" height=\"9\" rx=\"2\" fill=\"#2a2a2a\"/>\n<path d=\"M11 -49 h9 M11 -46 h9\" fill=\"none\" stroke=\"#454545\" stroke-width=\"1\"/>\n<rect x=\"-20\" y=\"-42\" width=\"48\" height=\"96\" rx=\"9\" fill=\"#0c0c0d\"/>\n<rect x=\"-24\" y=\"-46\" width=\"46\" height=\"96\" rx=\"9\" fill=\"#26272a\"/>\n<rect x=\"-22\" y=\"-42\" width=\"4\" height=\"88\" rx=\"2\" fill=\"#45474b\"/>\n<rect x=\"-28\" y=\"-26\" width=\"5\" height=\"22\" rx=\"2\" fill=\"#3c3e42\"/>\n<rect x=\"-28\" y=\"-2\" width=\"5\" height=\"8\" rx=\"2\" fill=\"#e07a1f\"/>\n<rect x=\"-18\" y=\"-40\" width=\"34\" height=\"30\" rx=\"3\" fill=\"#0b0c0d\"/>\n<rect x=\"-16\" y=\"-38\" width=\"30\" height=\"26\" rx=\"1.5\" fill=\"#123a6b\"/>\n<rect x=\"-16\" y=\"-38\" width=\"30\" height=\"5\" fill=\"#1f5fa8\"/>\n<rect x=\"-14\" y=\"-31\" width=\"26\" height=\"8\" rx=\"1\" fill=\"#e8eef6\"/>\n<rect x=\"-14\" y=\"-21\" width=\"26\" height=\"7\" rx=\"1\" fill=\"#2c6fb8\"/>\n<path d=\"M-12 -27 h8 M-2 -27 h10\" fill=\"none\" stroke=\"#123a6b\" stroke-width=\"2\"/>\n<path d=\"M-12 -17.5 h7 M-3 -17.5 h11\" fill=\"none\" stroke=\"#cfe0f2\" stroke-width=\"2\"/>\n<circle cx=\"11\" cy=\"-35.5\" r=\"1.2\" fill=\"#7ee08a\"/>\n<rect x=\"-17\" y=\"-6\" width=\"9\" height=\"5\" rx=\"1.5\" fill=\"#3a3c40\"/>\n<rect x=\"-5\" y=\"-7\" width=\"10\" height=\"7\" rx=\"2\" fill=\"#3a3c40\"/>\n<rect x=\"8\" y=\"-6\" width=\"9\" height=\"5\" rx=\"1.5\" fill=\"#3a3c40\"/>\n<rect x=\"-16\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-14\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-2\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"10\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-14\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-2\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"10\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n\n</g>\n</g>\n</svg>", truck:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<g transform=\"translate(64,72)\">\n<ellipse cx=\"0\" cy=\"31\" rx=\"52\" ry=\"5\" fill=\"#e3e6ea\"/>\n<line x1=\"12\" y1=\"-27\" x2=\"15\" y2=\"-58\" stroke=\"#111214\" stroke-width=\"1.6\"/>\n<rect x=\"8\" y=\"-30\" width=\"40\" height=\"3\" rx=\"1\" fill=\"#55595f\"/>\n<rect x=\"-16\" y=\"-31\" width=\"22\" height=\"2\" rx=\"1\" fill=\"#8a9097\"/>\n<rect x=\"8\" y=\"-27\" width=\"42\" height=\"26\" rx=\"2\" fill=\"#1b1d20\"/>\n<rect x=\"12\" y=\"-23\" width=\"34\" height=\"13\" rx=\"1.5\" fill=\"#25282c\" stroke=\"#33373c\" stroke-width=\"1\"/>\n<rect x=\"12\" y=\"-23\" width=\"34\" height=\"2\" fill=\"#3a3f45\"/>\n<path d=\"M-31 -2 L-18 -29 L8 -29 L8 -2 Z\" fill=\"#1a1c1f\"/>\n<path d=\"M-26 -4 L-16 -25 L-5 -25 L-5 -4 Z\" fill=\"#5f7385\"/>\n<path d=\"M-24 -6 L-17 -21 L-12 -21 L-20 -6 Z\" fill=\"#8ea3b5\"/>\n<path d=\"M-3 -25 L6 -25 L6 -4 L-3 -4 Z\" fill=\"#5f7385\"/>\n<path d=\"M-53 1 L-49 -6 L-31 -4 L50 -4 L51 18 L-53 18 Z\" fill=\"#24272b\"/>\n<rect x=\"-49\" y=\"-4\" width=\"99\" height=\"2\" fill=\"#4d535a\"/>\n<path d=\"M-53 9 L51 9 L51 18 L-53 18 Z\" fill=\"#1a1c1f\"/>\n<line x1=\"-5\" y1=\"-4\" x2=\"-5\" y2=\"15\" stroke=\"#111214\" stroke-width=\"1\"/>\n<line x1=\"8\" y1=\"-4\" x2=\"8\" y2=\"15\" stroke=\"#111214\" stroke-width=\"1\"/>\n<rect x=\"-29\" y=\"-10\" width=\"5\" height=\"4\" rx=\"1\" fill=\"#111214\"/>\n<path d=\"M-27 9 L-22 -3 L-17 -30\" fill=\"none\" stroke=\"#0b0c0d\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n<rect x=\"-19\" y=\"-34\" width=\"5\" height=\"5\" rx=\"1\" fill=\"#0b0c0d\"/>\n<rect x=\"-53\" y=\"-1\" width=\"7\" height=\"4\" rx=\"1\" fill=\"#f5b041\"/>\n<rect x=\"-54\" y=\"4\" width=\"4\" height=\"9\" rx=\"1\" fill=\"#0e0f10\"/>\n<rect x=\"48\" y=\"-2\" width=\"3\" height=\"9\" rx=\"1\" fill=\"#c8372b\"/>\n<rect x=\"-22\" y=\"17\" width=\"38\" height=\"3\" rx=\"1\" fill=\"#a3a9b0\"/>\n<circle cx=\"-33\" cy=\"18\" r=\"14\" fill=\"#0e0f10\"/>\n<circle cx=\"31\" cy=\"18\" r=\"14\" fill=\"#0e0f10\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"11.5\" fill=\"#151617\"/>\n<circle cx=\"31\" cy=\"19\" r=\"11.5\" fill=\"#151617\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"6.5\" fill=\"#2d3034\"/>\n<circle cx=\"31\" cy=\"19\" r=\"6.5\" fill=\"#2d3034\"/>\n<path d=\"M-33 13 V25 M-39 19 H-27 M-37 15 L-29 23 M-29 15 L-37 23\" fill=\"none\" stroke=\"#4a4f56\" stroke-width=\"1.2\"/>\n<path d=\"M31 13 V25 M25 19 H37 M27 15 L35 23 M35 15 L27 23\" fill=\"none\" stroke=\"#4a4f56\" stroke-width=\"1.2\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"1.8\" fill=\"#6b7178\"/>\n<circle cx=\"31\" cy=\"19\" r=\"1.8\" fill=\"#6b7178\"/>\n</g>\n</svg>", pin:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<circle cx=\"64\" cy=\"64\" r=\"24\" fill=\"#22c55e\"/>\n<circle cx=\"64\" cy=\"64\" r=\"9\" fill=\"#ffffff\"/>\n</svg>"};
+
+var $ = function (id) { return document.getElementById(id); };
+var map = L.map("map", {zoomControl: true}).setView([52.5, -1.9], 6);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+var garminLayer = L.layerGroup().addTo(map), peteMarker = null, peteKind = null, centred = false;
+var me = null, meMarker = null, best = null, garmin = null, aprs = null, gErr = null, aErr = null, lastCheck = 0, busy = false;
+
+function icon(kind) {
+  var tall = kind === "radio", w = 52, h = tall ? 80 : 61;
+  return L.divIcon({className: "pete", html: SVG[kind].replace("<svg", '<svg width="' + w + '" height="' + h + '"'),
+    iconSize: [w, h], iconAnchor: [w / 2, h * (tall ? 192 / 196 : 146 / 150)], popupAnchor: [0, -h * 0.8]});
+}
+function kindFor(f) {
+  if (f.src === "garmin") return "gps";
+  if (/-7$/.test(f.label)) return "radio";
+  if (/-9$/.test(f.label)) return "truck";
+  return "pin";
+}
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+function fmt(t) {
+  var d = new Date(t);
+  return d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", year: "numeric"}) + ", " +
+    pad(d.getHours()) + ":" + pad(d.getMinutes()) + " " + (d.toLocaleTimeString("en-GB", {timeZoneName: "short"}).split(" ").pop());
+}
+function ago(t) {
+  var s = Math.max(0, (Date.now() - t) / 1000);
+  if (s < 90) return "just now";
+  var m = Math.floor(s / 60); if (m < 90) return m + " min ago";
+  var h = Math.floor(m / 60); if (h < 48) return h + " hours ago";
+  return Math.floor(h / 24) + " days ago";
+}
+function describe(name, f, err) {
+  if (f) return name + ": " + fmt(f.t) + " (" + ago(f.t) + ")" + (err ? " – latest check failed: " + err : "");
+  if (err) return name + ": couldn't check – " + err;
+  return name + ": no position found";
+}
+function ageCol(f, err) {
+  if (!f || err) return C.bad;
+  var a = Date.now() - f.t;
+  return a <= TWO_H ? C.good : a <= DAY ? C.amb : C.bad;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+function miles(a, b, c, d) {
+  var R = 3958.8, r = Math.PI / 180, dl = (c - a) * r, dn = (d - b) * r;
+  var x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a * r) * Math.cos(c * r) * Math.sin(dn / 2) * Math.sin(dn / 2);
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function updateDist() {
+  if (!me || !best) { $("dist").textContent = ""; return; }
+  var mi = miles(me.lat, me.lon, best.lat, best.lon);
+  $("dist").textContent = mi < 10 ? mi.toFixed(1) + " mi" : Math.round(mi) + " mi";
+}
+
+function drawGarminTrack(track) {
+  garminLayer.clearLayers();
+  var pts = [];
+  (track || []).forEach(function (p) {
+    var last = pts[pts.length - 1];
+    if (!last || last[0] !== p.lat || last[1] !== p.lon) pts.push([p.lat, p.lon]);
+  });
+  if (pts.length > 1) L.polyline(pts, {color: C.garmin, weight: 3, opacity: 1, interactive: false}).addTo(garminLayer);
+  pts.forEach(function (p) {
+    L.circleMarker(p, {radius: 4, color: "#fff", weight: 2, fillColor: C.garmin, fillOpacity: 1, interactive: false}).addTo(garminLayer);
+  });
+}
+
+function show() {
+  $("rg").textContent = describe("Garmin", garmin, gErr);
+  $("ra").textContent = describe("APRS (" + CALLSIGN + ", -1…-15)", aprs, aErr);
+  if (lastCheck) {
+    $("dg").style.background = ageCol(garmin, gErr);
+    $("da").style.background = ageCol(aprs, aErr);
+  }
+  $("warn").style.display = lastCheck && (!garmin || Date.now() - garmin.t > DAY) ? "block" : "none";
+  var b = garmin;
+  if (aprs && (!b || aprs.t > b.t)) b = aprs;
+  best = b;
+  var hl = $("headline");
+  if (!b) {
+    if (lastCheck) { hl.textContent = "No location found"; hl.className = ""; $("when").textContent = ""; }
+    updateDist(); return;
+  }
+  var isG = b.src === "garmin", who = isG ? "Garmin inReach" : "APRS " + b.label;
+  hl.textContent = "Last seen via " + who + (isG ? " ↗" : "");
+  hl.className = isG ? "link" : "";
+  $("when").textContent = fmt(b.t) + "  ·  " + ago(b.t) + "\n" + b.lat.toFixed(5) + ", " + b.lon.toFixed(5);
+  var kind = kindFor(b), ll = [b.lat, b.lon];
+  if (!peteMarker) peteMarker = L.marker(ll, {icon: icon(kind), zIndexOffset: 1000}).addTo(map);
+  else if (kind !== peteKind) peteMarker.setIcon(icon(kind));
+  peteKind = kind;
+  peteMarker.setLatLng(ll);
+  peteMarker.bindPopup("<b>Pete – " + esc(who) + "</b><br>" + esc(fmt(b.t)) + (b.extra ? "<br>" + esc(b.extra) : ""));
+  if (!centred) { map.setView(ll, 14); centred = true; } else map.panTo(ll);
+  updateDist();
+}
+
+function refresh() {
+  if (busy) return;
+  busy = true; $("refresh").disabled = true; $("status").textContent = "Checking Garmin and APRS…";
+  fetch(RELAY + "?a=pos&t=" + Date.now()).then(function (r) { return r.json(); }).then(function (d) {
+    if (d.garmin) {
+      var g = d.garmin.latest;
+      garmin = {src: "garmin", label: g.label, lat: g.lat, lon: g.lon, t: g.t, extra: g.text};
+      gErr = null; drawGarminTrack(d.garmin.track);
+    } else gErr = d.garminErr || "no reply";
+    if (d.aprs) {
+      aprs = null;
+      d.aprs.forEach(function (e) { if (!aprs || e.t > aprs.t) aprs = {src: "aprs", label: e.name, lat: e.lat, lon: e.lon, t: e.t, extra: e.comment}; });
+      aErr = null;
+    } else aErr = d.aprsErr || "no reply";
+  }).catch(function (e) {
+    gErr = aErr = "relay unreachable";
+  }).then(function () {
+    busy = false; lastCheck = Date.now(); $("refresh").disabled = false;
+    show(); status();
+  });
+}
+function status() { if (lastCheck) $("status").textContent = "Checked " + ago(lastCheck) + " · auto every minute"; }
+
+// Tabs
+function tab(i) {
+  $("t0").className = i === 0 ? "on" : ""; $("t1").className = i === 1 ? "on" : "";
+  $("map").style.display = i === 0 ? "block" : "none";
+  $("msg").style.display = i === 1 ? "block" : "none";
+  $("info").style.display = i === 1 ? "none" : "block";
+  if (i === 0) map.invalidateSize();
+}
+$("t0").onclick = function () { tab(0); };
+$("t1").onclick = function () { tab(1); };
+$("headline").onclick = function () { if (best && best.src === "garmin") window.open(MAPSHARE_PAGE, "_blank", "noopener"); };
+$("refresh").onclick = refresh;
+$("ver").onclick = function () { $("hist").style.display = "flex"; };
+$("histclose").onclick = $("hist").onclick = function (e) { if (e.target === this) $("hist").style.display = "none"; };
+
+// Message Pete
+$("text").oninput = function () {
+  var left = 160 - this.value.length;
+  $("left").textContent = left + " characters remaining";
+  $("left").style.color = left <= 10 ? "var(--acc)" : "";
+};
+var sending = false;
+$("send").onclick = function () {
+  if (sending) return;
+  var f = $("from").value.trim(), m = $("text").value.trim(), res = $("result");
+  if (f === "+44") f = "";
+  res.style.display = "block";
+  if (!m) { res.style.color = "var(--bad)"; res.textContent = "Type a message."; return; }
+  if (f && !(f.indexOf("@") > 0 || /^\+[0-9 ]{8,}$/.test(f))) {
+    res.style.color = "var(--bad)"; res.textContent = "Reply address: a mobile starting + and country code, or an email."; return;
+  }
+  sending = true; this.disabled = true; this.textContent = "Sending…"; res.style.display = "none";
+  var btn = this;
+  fetch(RELAY, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({from: f, text: m})})
+    .then(function (r) { return r.json(); })
+    .then(function (d) { if (!d.ok) throw new Error(d.error || "failed"); return null; })
+    .catch(function (e) { return e.message || String(e); })
+    .then(function (err) {
+      sending = false; btn.disabled = false; btn.textContent = "Send to Pete's inReach"; res.style.display = "block";
+      if (!err) {
+        var d = new Date();
+        res.style.color = "var(--good)";
+        res.textContent = "✓ Sent at " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ". Pete gets it when his inReach next checks for messages.";
+        $("text").value = ""; $("text").oninput.call($("text"));
+      } else {
+        res.style.color = "var(--bad)"; res.textContent = "Not sent – Garmin didn't accept the message: " + err;
+      }
+    });
+};
+
+// Your own position (browser asks permission)
+if (navigator.geolocation) {
+  navigator.geolocation.watchPosition(function (p) {
+    me = {lat: p.coords.latitude, lon: p.coords.longitude};
+    if (!meMarker) meMarker = L.circleMarker([me.lat, me.lon], {radius: 8, color: "#fff", weight: 3, fillColor: "#2b7de9", fillOpacity: 1}).addTo(map).bindPopup("You");
+    else meMarker.setLatLng([me.lat, me.lon]);
+    updateDist();
+  }, function () {}, {enableHighAccuracy: true, maximumAge: 30000});
+}
+
+refresh();
+setInterval(refresh, REFRESH);
+setInterval(status, 15000);
+</script>
+</body>
+</html>
