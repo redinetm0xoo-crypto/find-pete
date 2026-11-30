@@ -1,3 +1,13 @@
+v1.6 - 30 Nov 2026
+- Status dots: green = position within 2 hours, amber = 2-24 hours, red = older than 24 hours or check failed.
+- Your own position shows as a blue dot on the map (asks for location permission once).
+- Straight-line distance from you to Pete shows in orange next to "Last seen via ...".
+- Pete's home shows on the map as a house symbol.
+- APRS route tab now opens showing just the map (aprs.fi's side panel closed).
+- M0PTN-7 radio symbol has a longer antenna (and its tip is no longer cut off).
+- Third tab renamed to "Message".
+- Refreshes every minute (was every 2 minutes).
+
 v1.5 - 30 Nov 2026
 - New look in the M0XOO app style: dark theme, amber highlights, header, tabs with amber underline,
   rounded cards and buttons, status dots (green = last 24 h, amber = older, red = none/error).
