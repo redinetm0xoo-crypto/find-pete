@@ -28,7 +28,7 @@ main{flex:1;position:relative;min-height:0}
 #info{padding:10px 12px;background:var(--bg)}
 #head{display:flex;align-items:baseline;gap:10px}
 #headline{font-weight:700;font-size:16px;flex:1}
-#headline.link{color:var(--acc);text-decoration:underline;cursor:pointer}
+#headline.link{cursor:pointer}
 #dist{color:var(--acc);font-weight:700;font-size:15px;white-space:nowrap}
 #when{color:var(--mut);font-size:13px;margin-top:3px;white-space:pre-line}
 .row{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;margin-top:6px}
@@ -89,19 +89,82 @@ textarea{min-height:110px;resize:vertical}
     <div class="btns"><button class="btn" id="refresh">Refresh</button><span id="status"></span></div>
   </div>
 </div>
-<footer>Built by <a href="https://www.qrz.com/db/M0PTN" target="_blank" rel="noopener">M0PTN</a> &nbsp;|&nbsp; <a id="ver">v1.1</a></footer>
-<div id="hist"><div class="card"><p class="ttl">Version history</p><pre>Web v1.1 - 30 Nov 2026
+<footer>Built by <a href="https://www.qrz.com/db/M0PTN" target="_blank" rel="noopener">M0PTN</a> &nbsp;|&nbsp; <a id="ver">v2.0</a></footer>
+<div id="hist"><div class="card"><p class="ttl">Version history</p><pre>v2.0 - 30 Nov 2026 (Android app and web app)
+- The Android app and the web app now share one version number (the web app was web v1.0 / v1.1).
 - Short blue / green line next to the Garmin and APRS status rows, as a key for the map tracks.
+- "Last seen via ..." can be tapped for both sources: Garmin opens Pete&#x27;s MapShare page, APRS opens
+  aprs.fi showing the 24-hour track of every M0PTN suffix heard in the last 24 hours.
+  The headline stays white (no coloured link text), with a small arrow to show it can be tapped.
+- Web app: Pete&#x27;s APRS route from the last 24 hours is now drawn in green. aprs.fi only gives the
+  latest position to the web, so the Find Pete relay keeps its own 24-hour log of APRS positions
+  (started 30 Nov 2026 14:04; it fills in over the first 24 hours).
+- Web app: Pete&#x27;s home now shows on the map (house symbol), like the Android app.
+- M0PTN-9 pickup symbol: antennas like the real truck - one on a bracket behind the rear window
+  (thick base, thin whip) and the right-hand one showing just above the roof; grey roof rail removed; tow bar added.
 
-Web v1.0 - 30 Nov 2026
-- First web version of Find Pete, same look as the Android app (v1.8).
-- Map tab: Pete&#x27;s latest position (symbol by source, ring blue = Garmin inReach, green = APRS),
-  his Garmin inReach track from the last 24 hours in blue, and your own position as a blue dot
-  with the straight-line distance to Pete (if you allow location).
-- Message tab: send Pete a message on his inReach. Your reply number box starts with +44.
-- Refreshes every minute. Data comes through the Find Pete relay (Google Apps Script),
-  because browsers can&#x27;t read Garmin MapShare or aprs.fi directly.
-- Not shown on the web: Pete&#x27;s home, and the APRS route (only the Android app can read it).</pre><button class="btn" id="histclose">Close</button></div></div>
+v1.9 - 30 Nov 2026
+- Pete&#x27;s map symbol now has a coloured ring showing where the position came from:
+  blue = Garmin inReach, green = APRS (same colours as the tracks).
+- Share link now opens the Find Pete web app (live at redinetm0xoo-crypto.github.io/find-pete).
+- First web app version published: Map | Message tabs, Garmin 24 h track, message box starting +44.
+
+v1.8 - 30 Nov 2026
+- Tabs are now Map | Message (APRS route tab removed; the route is on the Map tab).
+- Map shows Pete&#x27;s Garmin inReach track from the last 24 hours in blue (dots joined with lines).
+- APRS route from the last 24 hours is now green.
+- Pete&#x27;s symbol still marks the latest position, chosen by its source.
+- Share button next to Refresh: sends the link to the Find Pete web app via WhatsApp, Messages, email etc.
+
+v1.7 - 30 Nov 2026
+- Latest position map now also shows Pete&#x27;s APRS route from the last 24 hours: dots joined with lines,
+  read from aprs.fi&#x27;s map (updated at most every 5 minutes). Shown even when the latest position is Garmin.
+
+v1.6 - 30 Nov 2026
+- Status dots: green = position within 2 hours, amber = 2-24 hours, red = older than 24 hours or check failed.
+- Your own position shows as a blue dot on the map (asks for location permission once).
+- Straight-line distance from you to Pete shows in orange next to "Last seen via ...".
+- Pete&#x27;s home shows on the map as a house symbol.
+- APRS route tab now opens showing just the map (aprs.fi&#x27;s side panel closed).
+- M0PTN-7 radio symbol has a longer antenna (and its tip is no longer cut off).
+- Third tab renamed to "Message".
+- Refreshes every minute (was every 2 minutes).
+
+v1.5 - 30 Nov 2026
+- New look in the M0XOO app style: dark theme, amber highlights, header, tabs with amber underline,
+  rounded cards and buttons, status dots (green = last 24 h, amber = older, red = none/error).
+- Map marker shows where the position came from: Garmin GPSMAP 66i, AnyTone handheld (M0PTN-7),
+  black pickup (M0PTN-9), or a plain pin for other suffixes.
+- "Message Pete" is now its own tab; the reply number is pre-filled and editable.
+- Red warning on the Message Pete tab when Pete&#x27;s Garmin hasn&#x27;t logged a location in 24 hours.
+- Tap "Last seen via Garmin inReach" to open Pete&#x27;s full MapShare page.
+- "Update" link in the footer goes to the newest version on GitHub.
+
+v1.4 - 30 Nov 2026
+- "Message Pete": the reply number box is pre-filled with +447702012482 every time.
+  Delete it or type another number (or an email) before sending if you want replies to go elsewhere.
+
+v1.3 - 30 Nov 2026
+- New "Message Pete" button: type a message (up to 160 characters) and it is sent by satellite to
+  Pete&#x27;s Garmin inReach, the same way as the Message button on his MapShare page.
+- Add your email or mobile (+ and country code) so Pete can reply; the app remembers it.
+
+v1.2 - 29 Nov 2026
+- Fixed Garmin: the MapShare feed starts with an invisible byte order mark, which made the app report
+  "Unexpected token" instead of reading Pete&#x27;s Garmin position.
+
+v1.1 - 29 Nov 2026
+- New "APRS route" tab: aprs.fi&#x27;s live map showing the route (track) of every M0PTN suffix heard recently.
+- The time range covers the newest APRS position (24 hours, stepping up to 7 days if the last report is older).
+- "Latest position" tab is the v1.0 map, unchanged.
+
+v1.0 - 29 Nov 2026
+First release.
+- Map showing Pete&#x27;s most recent position from either Garmin inReach (MapShare) or APRS (aprs.fi).
+- APRS checks M0PTN and every SSID M0PTN-1 to M0PTN-15.
+- Shows the date, time and age of the last update, and which source it came from.
+- Refreshes on opening, every 2 minutes while open, and with the Refresh button.
+- Update check: shows a banner when a newer version is published on GitHub.</pre><button class="btn" id="histclose">Close</button></div></div>
 
 <script>
 "use strict";
@@ -109,14 +172,15 @@ var RELAY = "https://script.google.com/macros/s/AKfycbxZfH3-i5gn8EpMj-OHYhbXl59O
 var MAPSHARE_PAGE = "https://share.garmin.com/PeterNewman";
 var CALLSIGN = "M0PTN", DAY = 864e5, TWO_H = 72e5, REFRESH = 60e3;
 var C = {good:"#22c55e", amb:"#f5a524", bad:"#ef4444", aprs:"#22c55e", garmin:"#1d6fe5"};
-var SVG = {gps:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#1d6fe5\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#1d6fe5\" stroke-width=\"5\"/>\n\n<ellipse cx=\"67\" cy=\"118\" rx=\"26\" ry=\"4\" fill=\"#e3e6ea\"/>\n<g transform=\"translate(64,64)\">\n<rect x=\"-18\" y=\"-66\" width=\"14\" height=\"22\" rx=\"4\" fill=\"#1f2124\"/>\n<rect x=\"-16\" y=\"-63\" width=\"3\" height=\"16\" rx=\"1.5\" fill=\"#4a4f56\"/>\n<rect x=\"9\" y=\"-56\" width=\"11\" height=\"8\" rx=\"2\" fill=\"#e0682b\"/>\n<rect x=\"-22\" y=\"-46\" width=\"52\" height=\"98\" rx=\"11\" fill=\"#17191c\"/>\n<rect x=\"-26\" y=\"-50\" width=\"50\" height=\"98\" rx=\"11\" fill=\"#3b3f45\"/>\n<rect x=\"-24\" y=\"-46\" width=\"4\" height=\"88\" rx=\"2\" fill=\"#5c6168\"/>\n<rect x=\"-20\" y=\"-41\" width=\"38\" height=\"46\" rx=\"4\" fill=\"#0e0f11\"/>\n<rect x=\"-17\" y=\"-38\" width=\"32\" height=\"40\" rx=\"2\" fill=\"#a9d8a4\"/>\n<path d=\"M-17 -20 C-8 -24 -2 -12 6 -16 S12 -26 15 -24\" fill=\"none\" stroke=\"#4a90c8\" stroke-width=\"2.5\"/>\n<path d=\"M-17 -6 L15 -30 M-6 2 L4 -38\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"1.6\"/>\n<path d=\"M-1 -11 L3 -3 L-5 -3 Z\" fill=\"#d23c2e\"/>\n<rect x=\"-17\" y=\"-38\" width=\"32\" height=\"6\" fill=\"#2f3a2f\" opacity=\"0.55\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"10\" fill=\"#26282c\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"6\" fill=\"#3f444b\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"2.5\" fill=\"#6b7178\"/>\n<rect x=\"-21\" y=\"10\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"10\" y=\"10\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"-21\" y=\"37\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"10\" y=\"37\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<path d=\"M-26 -20 h-2 M-26 -14 h-2 M-26 -8 h-2 M22 -20 h2 M22 -14 h2 M22 -8 h2\" fill=\"none\" stroke=\"#1f2124\" stroke-width=\"2\"/>\n</g>\n</svg>", radio:"<svg viewBox=\"0 0 128 196\">\n<g transform=\"translate(0,46)\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<ellipse cx=\"67\" cy=\"118\" rx=\"24\" ry=\"4\" fill=\"#e3e6ea\"/>\n<g transform=\"translate(64,68)\">\n<rect x=\"-17\" y=\"-110\" width=\"9\" height=\"66\" rx=\"4.5\" fill=\"#141414\"/>\n<rect x=\"-15\" y=\"-107\" width=\"2\" height=\"58\" rx=\"1\" fill=\"#3a3a3a\"/>\n<rect x=\"-18\" y=\"-50\" width=\"11\" height=\"7\" rx=\"2\" fill=\"#262626\"/>\n<rect x=\"-4\" y=\"-55\" width=\"12\" height=\"12\" rx=\"2\" fill=\"#2a2a2a\"/>\n<path d=\"M-4 -52 h12 M-4 -49 h12 M-4 -46 h12\" fill=\"none\" stroke=\"#454545\" stroke-width=\"1\"/>\n<rect x=\"11\" y=\"-52\" width=\"9\" height=\"9\" rx=\"2\" fill=\"#2a2a2a\"/>\n<path d=\"M11 -49 h9 M11 -46 h9\" fill=\"none\" stroke=\"#454545\" stroke-width=\"1\"/>\n<rect x=\"-20\" y=\"-42\" width=\"48\" height=\"96\" rx=\"9\" fill=\"#0c0c0d\"/>\n<rect x=\"-24\" y=\"-46\" width=\"46\" height=\"96\" rx=\"9\" fill=\"#26272a\"/>\n<rect x=\"-22\" y=\"-42\" width=\"4\" height=\"88\" rx=\"2\" fill=\"#45474b\"/>\n<rect x=\"-28\" y=\"-26\" width=\"5\" height=\"22\" rx=\"2\" fill=\"#3c3e42\"/>\n<rect x=\"-28\" y=\"-2\" width=\"5\" height=\"8\" rx=\"2\" fill=\"#e07a1f\"/>\n<rect x=\"-18\" y=\"-40\" width=\"34\" height=\"30\" rx=\"3\" fill=\"#0b0c0d\"/>\n<rect x=\"-16\" y=\"-38\" width=\"30\" height=\"26\" rx=\"1.5\" fill=\"#123a6b\"/>\n<rect x=\"-16\" y=\"-38\" width=\"30\" height=\"5\" fill=\"#1f5fa8\"/>\n<rect x=\"-14\" y=\"-31\" width=\"26\" height=\"8\" rx=\"1\" fill=\"#e8eef6\"/>\n<rect x=\"-14\" y=\"-21\" width=\"26\" height=\"7\" rx=\"1\" fill=\"#2c6fb8\"/>\n<path d=\"M-12 -27 h8 M-2 -27 h10\" fill=\"none\" stroke=\"#123a6b\" stroke-width=\"2\"/>\n<path d=\"M-12 -17.5 h7 M-3 -17.5 h11\" fill=\"none\" stroke=\"#cfe0f2\" stroke-width=\"2\"/>\n<circle cx=\"11\" cy=\"-35.5\" r=\"1.2\" fill=\"#7ee08a\"/>\n<rect x=\"-17\" y=\"-6\" width=\"9\" height=\"5\" rx=\"1.5\" fill=\"#3a3c40\"/>\n<rect x=\"-5\" y=\"-7\" width=\"10\" height=\"7\" rx=\"2\" fill=\"#3a3c40\"/>\n<rect x=\"8\" y=\"-6\" width=\"9\" height=\"5\" rx=\"1.5\" fill=\"#3a3c40\"/>\n<rect x=\"-16\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-14\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-2\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"10\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-14\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-2\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"10\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n\n</g>\n</g>\n</svg>", truck:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<g transform=\"translate(64,72)\">\n<ellipse cx=\"0\" cy=\"31\" rx=\"52\" ry=\"5\" fill=\"#e3e6ea\"/>\n<line x1=\"12\" y1=\"-27\" x2=\"15\" y2=\"-58\" stroke=\"#111214\" stroke-width=\"1.6\"/>\n<rect x=\"8\" y=\"-30\" width=\"40\" height=\"3\" rx=\"1\" fill=\"#55595f\"/>\n<rect x=\"-16\" y=\"-31\" width=\"22\" height=\"2\" rx=\"1\" fill=\"#8a9097\"/>\n<rect x=\"8\" y=\"-27\" width=\"42\" height=\"26\" rx=\"2\" fill=\"#1b1d20\"/>\n<rect x=\"12\" y=\"-23\" width=\"34\" height=\"13\" rx=\"1.5\" fill=\"#25282c\" stroke=\"#33373c\" stroke-width=\"1\"/>\n<rect x=\"12\" y=\"-23\" width=\"34\" height=\"2\" fill=\"#3a3f45\"/>\n<path d=\"M-31 -2 L-18 -29 L8 -29 L8 -2 Z\" fill=\"#1a1c1f\"/>\n<path d=\"M-26 -4 L-16 -25 L-5 -25 L-5 -4 Z\" fill=\"#5f7385\"/>\n<path d=\"M-24 -6 L-17 -21 L-12 -21 L-20 -6 Z\" fill=\"#8ea3b5\"/>\n<path d=\"M-3 -25 L6 -25 L6 -4 L-3 -4 Z\" fill=\"#5f7385\"/>\n<path d=\"M-53 1 L-49 -6 L-31 -4 L50 -4 L51 18 L-53 18 Z\" fill=\"#24272b\"/>\n<rect x=\"-49\" y=\"-4\" width=\"99\" height=\"2\" fill=\"#4d535a\"/>\n<path d=\"M-53 9 L51 9 L51 18 L-53 18 Z\" fill=\"#1a1c1f\"/>\n<line x1=\"-5\" y1=\"-4\" x2=\"-5\" y2=\"15\" stroke=\"#111214\" stroke-width=\"1\"/>\n<line x1=\"8\" y1=\"-4\" x2=\"8\" y2=\"15\" stroke=\"#111214\" stroke-width=\"1\"/>\n<rect x=\"-29\" y=\"-10\" width=\"5\" height=\"4\" rx=\"1\" fill=\"#111214\"/>\n<path d=\"M-27 9 L-22 -3 L-17 -30\" fill=\"none\" stroke=\"#0b0c0d\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n<rect x=\"-19\" y=\"-34\" width=\"5\" height=\"5\" rx=\"1\" fill=\"#0b0c0d\"/>\n<rect x=\"-53\" y=\"-1\" width=\"7\" height=\"4\" rx=\"1\" fill=\"#f5b041\"/>\n<rect x=\"-54\" y=\"4\" width=\"4\" height=\"9\" rx=\"1\" fill=\"#0e0f10\"/>\n<rect x=\"48\" y=\"-2\" width=\"3\" height=\"9\" rx=\"1\" fill=\"#c8372b\"/>\n<rect x=\"-22\" y=\"17\" width=\"38\" height=\"3\" rx=\"1\" fill=\"#a3a9b0\"/>\n<circle cx=\"-33\" cy=\"18\" r=\"14\" fill=\"#0e0f10\"/>\n<circle cx=\"31\" cy=\"18\" r=\"14\" fill=\"#0e0f10\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"11.5\" fill=\"#151617\"/>\n<circle cx=\"31\" cy=\"19\" r=\"11.5\" fill=\"#151617\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"6.5\" fill=\"#2d3034\"/>\n<circle cx=\"31\" cy=\"19\" r=\"6.5\" fill=\"#2d3034\"/>\n<path d=\"M-33 13 V25 M-39 19 H-27 M-37 15 L-29 23 M-29 15 L-37 23\" fill=\"none\" stroke=\"#4a4f56\" stroke-width=\"1.2\"/>\n<path d=\"M31 13 V25 M25 19 H37 M27 15 L35 23 M35 15 L27 23\" fill=\"none\" stroke=\"#4a4f56\" stroke-width=\"1.2\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"1.8\" fill=\"#6b7178\"/>\n<circle cx=\"31\" cy=\"19\" r=\"1.8\" fill=\"#6b7178\"/>\n</g>\n</svg>", pin:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<circle cx=\"64\" cy=\"64\" r=\"24\" fill=\"#22c55e\"/>\n<circle cx=\"64\" cy=\"64\" r=\"9\" fill=\"#ffffff\"/>\n</svg>"};
+var SVG = {gps:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#1d6fe5\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#1d6fe5\" stroke-width=\"5\"/>\n\n<ellipse cx=\"67\" cy=\"118\" rx=\"26\" ry=\"4\" fill=\"#e3e6ea\"/>\n<g transform=\"translate(64,64)\">\n<rect x=\"-18\" y=\"-66\" width=\"14\" height=\"22\" rx=\"4\" fill=\"#1f2124\"/>\n<rect x=\"-16\" y=\"-63\" width=\"3\" height=\"16\" rx=\"1.5\" fill=\"#4a4f56\"/>\n<rect x=\"9\" y=\"-56\" width=\"11\" height=\"8\" rx=\"2\" fill=\"#e0682b\"/>\n<rect x=\"-22\" y=\"-46\" width=\"52\" height=\"98\" rx=\"11\" fill=\"#17191c\"/>\n<rect x=\"-26\" y=\"-50\" width=\"50\" height=\"98\" rx=\"11\" fill=\"#3b3f45\"/>\n<rect x=\"-24\" y=\"-46\" width=\"4\" height=\"88\" rx=\"2\" fill=\"#5c6168\"/>\n<rect x=\"-20\" y=\"-41\" width=\"38\" height=\"46\" rx=\"4\" fill=\"#0e0f11\"/>\n<rect x=\"-17\" y=\"-38\" width=\"32\" height=\"40\" rx=\"2\" fill=\"#a9d8a4\"/>\n<path d=\"M-17 -20 C-8 -24 -2 -12 6 -16 S12 -26 15 -24\" fill=\"none\" stroke=\"#4a90c8\" stroke-width=\"2.5\"/>\n<path d=\"M-17 -6 L15 -30 M-6 2 L4 -38\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"1.6\"/>\n<path d=\"M-1 -11 L3 -3 L-5 -3 Z\" fill=\"#d23c2e\"/>\n<rect x=\"-17\" y=\"-38\" width=\"32\" height=\"6\" fill=\"#2f3a2f\" opacity=\"0.55\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"10\" fill=\"#26282c\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"6\" fill=\"#3f444b\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"2.5\" fill=\"#6b7178\"/>\n<rect x=\"-21\" y=\"10\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"10\" y=\"10\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"-21\" y=\"37\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"10\" y=\"37\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<path d=\"M-26 -20 h-2 M-26 -14 h-2 M-26 -8 h-2 M22 -20 h2 M22 -14 h2 M22 -8 h2\" fill=\"none\" stroke=\"#1f2124\" stroke-width=\"2\"/>\n</g>\n</svg>", radio:"<svg viewBox=\"0 0 128 196\">\n<g transform=\"translate(0,46)\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<ellipse cx=\"67\" cy=\"118\" rx=\"24\" ry=\"4\" fill=\"#e3e6ea\"/>\n<g transform=\"translate(64,68)\">\n<rect x=\"-17\" y=\"-110\" width=\"9\" height=\"66\" rx=\"4.5\" fill=\"#141414\"/>\n<rect x=\"-15\" y=\"-107\" width=\"2\" height=\"58\" rx=\"1\" fill=\"#3a3a3a\"/>\n<rect x=\"-18\" y=\"-50\" width=\"11\" height=\"7\" rx=\"2\" fill=\"#262626\"/>\n<rect x=\"-4\" y=\"-55\" width=\"12\" height=\"12\" rx=\"2\" fill=\"#2a2a2a\"/>\n<path d=\"M-4 -52 h12 M-4 -49 h12 M-4 -46 h12\" fill=\"none\" stroke=\"#454545\" stroke-width=\"1\"/>\n<rect x=\"11\" y=\"-52\" width=\"9\" height=\"9\" rx=\"2\" fill=\"#2a2a2a\"/>\n<path d=\"M11 -49 h9 M11 -46 h9\" fill=\"none\" stroke=\"#454545\" stroke-width=\"1\"/>\n<rect x=\"-20\" y=\"-42\" width=\"48\" height=\"96\" rx=\"9\" fill=\"#0c0c0d\"/>\n<rect x=\"-24\" y=\"-46\" width=\"46\" height=\"96\" rx=\"9\" fill=\"#26272a\"/>\n<rect x=\"-22\" y=\"-42\" width=\"4\" height=\"88\" rx=\"2\" fill=\"#45474b\"/>\n<rect x=\"-28\" y=\"-26\" width=\"5\" height=\"22\" rx=\"2\" fill=\"#3c3e42\"/>\n<rect x=\"-28\" y=\"-2\" width=\"5\" height=\"8\" rx=\"2\" fill=\"#e07a1f\"/>\n<rect x=\"-18\" y=\"-40\" width=\"34\" height=\"30\" rx=\"3\" fill=\"#0b0c0d\"/>\n<rect x=\"-16\" y=\"-38\" width=\"30\" height=\"26\" rx=\"1.5\" fill=\"#123a6b\"/>\n<rect x=\"-16\" y=\"-38\" width=\"30\" height=\"5\" fill=\"#1f5fa8\"/>\n<rect x=\"-14\" y=\"-31\" width=\"26\" height=\"8\" rx=\"1\" fill=\"#e8eef6\"/>\n<rect x=\"-14\" y=\"-21\" width=\"26\" height=\"7\" rx=\"1\" fill=\"#2c6fb8\"/>\n<path d=\"M-12 -27 h8 M-2 -27 h10\" fill=\"none\" stroke=\"#123a6b\" stroke-width=\"2\"/>\n<path d=\"M-12 -17.5 h7 M-3 -17.5 h11\" fill=\"none\" stroke=\"#cfe0f2\" stroke-width=\"2\"/>\n<circle cx=\"11\" cy=\"-35.5\" r=\"1.2\" fill=\"#7ee08a\"/>\n<rect x=\"-17\" y=\"-6\" width=\"9\" height=\"5\" rx=\"1.5\" fill=\"#3a3c40\"/>\n<rect x=\"-5\" y=\"-7\" width=\"10\" height=\"7\" rx=\"2\" fill=\"#3a3c40\"/>\n<rect x=\"8\" y=\"-6\" width=\"9\" height=\"5\" rx=\"1.5\" fill=\"#3a3c40\"/>\n<rect x=\"-16\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-14\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-2\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"10\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-14\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-2\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"10\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n\n</g>\n</g>\n</svg>", truck:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<g transform=\"translate(64,72)\">\n<ellipse cx=\"0\" cy=\"31\" rx=\"52\" ry=\"5\" fill=\"#e3e6ea\"/>\n<line x1=\"13.2\" y1=\"-20\" x2=\"13.2\" y2=\"-43\" stroke=\"#0e0f10\" stroke-width=\"1\" stroke-linecap=\"round\"/>\n<rect x=\"8\" y=\"-30\" width=\"40\" height=\"3\" rx=\"1\" fill=\"#55595f\"/>\n<rect x=\"8\" y=\"-27\" width=\"42\" height=\"26\" rx=\"2\" fill=\"#1b1d20\"/>\n<rect x=\"12\" y=\"-23\" width=\"34\" height=\"13\" rx=\"1.5\" fill=\"#25282c\" stroke=\"#33373c\" stroke-width=\"1\"/>\n<rect x=\"12\" y=\"-23\" width=\"34\" height=\"2\" fill=\"#3a3f45\"/>\n<path d=\"M-31 -2 L-18 -29 L8 -29 L8 -2 Z\" fill=\"#1a1c1f\"/>\n<path d=\"M-26 -4 L-16 -25 L-5 -25 L-5 -4 Z\" fill=\"#5f7385\"/>\n<path d=\"M-24 -6 L-17 -21 L-12 -21 L-20 -6 Z\" fill=\"#8ea3b5\"/>\n<path d=\"M-3 -25 L6 -25 L6 -4 L-3 -4 Z\" fill=\"#5f7385\"/>\n<path d=\"M-53 1 L-49 -6 L-31 -4 L50 -4 L51 18 L-53 18 Z\" fill=\"#24272b\"/>\n<rect x=\"-49\" y=\"-4\" width=\"99\" height=\"2\" fill=\"#4d535a\"/>\n<path d=\"M-53 9 L51 9 L51 18 L-53 18 Z\" fill=\"#1a1c1f\"/>\n<line x1=\"-5\" y1=\"-4\" x2=\"-5\" y2=\"15\" stroke=\"#111214\" stroke-width=\"1\"/>\n<line x1=\"8\" y1=\"-4\" x2=\"8\" y2=\"15\" stroke=\"#111214\" stroke-width=\"1\"/>\n<rect x=\"-29\" y=\"-10\" width=\"5\" height=\"4\" rx=\"1\" fill=\"#111214\"/>\n<rect x=\"7.6\" y=\"-15\" width=\"4.2\" height=\"4.5\" rx=\"0.8\" fill=\"#0e0f10\"/>\n<rect x=\"8.2\" y=\"-38\" width=\"3\" height=\"24\" rx=\"1.5\" fill=\"#0e0f10\"/>\n<line x1=\"9.7\" y1=\"-38\" x2=\"9.7\" y2=\"-62\" stroke=\"#0e0f10\" stroke-width=\"1\" stroke-linecap=\"round\"/>\n<path d=\"M-27 9 L-22 -3 L-17 -30\" fill=\"none\" stroke=\"#0b0c0d\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n<rect x=\"-19\" y=\"-34\" width=\"5\" height=\"5\" rx=\"1\" fill=\"#0b0c0d\"/>\n<rect x=\"-53\" y=\"-1\" width=\"7\" height=\"4\" rx=\"1\" fill=\"#f5b041\"/>\n<rect x=\"-54\" y=\"4\" width=\"4\" height=\"9\" rx=\"1\" fill=\"#0e0f10\"/>\n<rect x=\"48\" y=\"-2\" width=\"3\" height=\"9\" rx=\"1\" fill=\"#c8372b\"/>\n<rect x=\"48.5\" y=\"16\" width=\"3.5\" height=\"5\" rx=\"0.8\" fill=\"#1a1c1f\"/>\n<rect x=\"50\" y=\"17\" width=\"4\" height=\"2.4\" rx=\"0.6\" fill=\"#2d3034\"/>\n<circle cx=\"54.2\" cy=\"15.6\" r=\"1.7\" fill=\"#2d3034\"/>\n<rect x=\"53.6\" y=\"15.6\" width=\"1.2\" height=\"2.6\" fill=\"#2d3034\"/>\n<rect x=\"-22\" y=\"17\" width=\"38\" height=\"3\" rx=\"1\" fill=\"#a3a9b0\"/>\n<circle cx=\"-33\" cy=\"18\" r=\"14\" fill=\"#0e0f10\"/>\n<circle cx=\"31\" cy=\"18\" r=\"14\" fill=\"#0e0f10\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"11.5\" fill=\"#151617\"/>\n<circle cx=\"31\" cy=\"19\" r=\"11.5\" fill=\"#151617\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"6.5\" fill=\"#2d3034\"/>\n<circle cx=\"31\" cy=\"19\" r=\"6.5\" fill=\"#2d3034\"/>\n<path d=\"M-33 13 V25 M-39 19 H-27 M-37 15 L-29 23 M-29 15 L-37 23\" fill=\"none\" stroke=\"#4a4f56\" stroke-width=\"1.2\"/>\n<path d=\"M31 13 V25 M25 19 H37 M27 15 L35 23 M35 15 L27 23\" fill=\"none\" stroke=\"#4a4f56\" stroke-width=\"1.2\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"1.8\" fill=\"#6b7178\"/>\n<circle cx=\"31\" cy=\"19\" r=\"1.8\" fill=\"#6b7178\"/>\n</g>\n</svg>", pin:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<circle cx=\"64\" cy=\"64\" r=\"24\" fill=\"#22c55e\"/>\n<circle cx=\"64\" cy=\"64\" r=\"9\" fill=\"#ffffff\"/>\n</svg>"};
 
+var HOME_SVG = "<svg viewBox=\"0 0 96 96\">\n<circle cx=\"48\" cy=\"48\" r=\"44\" fill=\"#ffffff\" stroke=\"#f5a524\" stroke-width=\"3\"/>\n<ellipse cx=\"50\" cy=\"74\" rx=\"26\" ry=\"3.5\" fill=\"#e3e6ea\"/>\n<rect x=\"60\" y=\"22\" width=\"7\" height=\"16\" rx=\"1\" fill=\"#7a3b26\"/>\n<rect x=\"59\" y=\"20\" width=\"9\" height=\"4\" rx=\"1\" fill=\"#5e2c1c\"/>\n<path d=\"M18 46 L48 20 L78 46 Z\" fill=\"#b5462e\"/>\n<path d=\"M48 20 L78 46 L72 46 L48 26 Z\" fill=\"#8e3522\"/>\n<rect x=\"25\" y=\"44\" width=\"46\" height=\"30\" rx=\"2\" fill=\"#f3e6cf\"/>\n<rect x=\"57\" y=\"44\" width=\"14\" height=\"30\" fill=\"#e0cfb2\"/>\n<rect x=\"42\" y=\"54\" width=\"12\" height=\"20\" rx=\"1.5\" fill=\"#1565c0\"/>\n<circle cx=\"51\" cy=\"64\" r=\"1.2\" fill=\"#f5a524\"/>\n<rect x=\"30\" y=\"51\" width=\"9\" height=\"9\" rx=\"1\" fill=\"#8fc3e8\"/>\n<rect x=\"58\" y=\"51\" width=\"9\" height=\"9\" rx=\"1\" fill=\"#79aed4\"/>\n<path d=\"M34.5 51 V60 M30 55.5 H39 M62.5 51 V60 M58 55.5 H67\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"1\"/>\n<path d=\"M16 47 L48 18 L80 47\" fill=\"none\" stroke=\"#6e2717\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n</svg>";
 var $ = function (id) { return document.getElementById(id); };
 var map = L.map("map", {zoomControl: true}).setView([52.5, -1.9], 6);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
-var garminLayer = L.layerGroup().addTo(map), peteMarker = null, peteKind = null, centred = false;
-var me = null, meMarker = null, best = null, garmin = null, aprs = null, gErr = null, aErr = null, lastCheck = 0, busy = false;
+var aprsLayer = L.layerGroup().addTo(map), garminLayer = L.layerGroup().addTo(map), peteMarker = null, peteKind = null, centred = false;
+var homeMarker = null, aprsList = [], me = null, meMarker = null, best = null, garmin = null, aprs = null, gErr = null, aErr = null, lastCheck = 0, busy = false;
 
 function icon(kind) {
   var tall = kind === "radio", w = 52, h = tall ? 80 : 61;
@@ -178,6 +242,19 @@ function drawGarminTrack(track) {
   });
 }
 
+/** Green dots joined by lines for each APRS station's positions from the last 24 hours (logged by the relay). */
+function drawAprsTrack(tracks) {
+  aprsLayer.clearLayers();
+  Object.keys(tracks || {}).forEach(function (name) {
+    var pts = tracks[name].filter(function (p) { return Date.now() - p[2] <= DAY; })
+      .map(function (p) { return [p[0], p[1]]; });
+    if (pts.length > 1) L.polyline(pts, {color: C.aprs, weight: 3, opacity: 1, interactive: false}).addTo(aprsLayer);
+    pts.forEach(function (p) {
+      L.circleMarker(p, {radius: 4, color: "#fff", weight: 2, fillColor: C.aprs, fillOpacity: 1, interactive: false}).addTo(aprsLayer);
+    });
+  });
+}
+
 function show() {
   $("rg").textContent = describe("Garmin", garmin, gErr);
   $("ra").textContent = describe("APRS (" + CALLSIGN + ", -1…-15)", aprs, aErr);
@@ -195,8 +272,8 @@ function show() {
     updateDist(); return;
   }
   var isG = b.src === "garmin", who = isG ? "Garmin inReach" : "APRS " + b.label;
-  hl.textContent = "Last seen via " + who + (isG ? " ↗" : "");
-  hl.className = isG ? "link" : "";
+  hl.textContent = "Last seen via " + who + " ↗"; // tap: Garmin MapShare page, or aprs.fi with every M0PTN track
+  hl.className = "link";
   $("when").textContent = fmt(b.t) + "  ·  " + ago(b.t) + "\n" + b.lat.toFixed(5) + ", " + b.lon.toFixed(5);
   var kind = kindFor(b), ll = [b.lat, b.lon];
   if (!peteMarker) peteMarker = L.marker(ll, {icon: icon(kind), zIndexOffset: 1000}).addTo(map);
@@ -218,10 +295,16 @@ function refresh() {
       gErr = null; drawGarminTrack(d.garmin.track);
     } else gErr = d.garminErr || "no reply";
     if (d.aprs) {
-      aprs = null;
+      aprs = null; aprsList = d.aprs;
       d.aprs.forEach(function (e) { if (!aprs || e.t > aprs.t) aprs = {src: "aprs", label: e.name, lat: e.lat, lon: e.lon, t: e.t, extra: e.comment}; });
       aErr = null;
     } else aErr = d.aprsErr || "no reply";
+    if (d.aprsTrack) drawAprsTrack(d.aprsTrack);
+    if (d.home && !homeMarker) { // Pete's home (location kept in the relay, not in this public page)
+      homeMarker = L.marker(d.home, {zIndexOffset: -500, icon: L.divIcon({className: "pete",
+        html: HOME_SVG.replace("<svg", '<svg width="34" height="34"'), iconSize: [34, 34], iconAnchor: [17, 17]})})
+        .addTo(map).bindPopup("Pete's home");
+    }
   }).catch(function (e) {
     gErr = aErr = "relay unreachable";
   }).then(function () {
@@ -241,7 +324,20 @@ function tab(i) {
 }
 $("t0").onclick = function () { tab(0); };
 $("t1").onclick = function () { tab(1); };
-$("headline").onclick = function () { if (best && best.src === "garmin") window.open(MAPSHARE_PAGE, "_blank", "noopener"); };
+$("headline").onclick = function () {
+  if (!best) return;
+  window.open(best.src === "garmin" ? MAPSHARE_PAGE : aprsMapUrl(), "_blank", "noopener");
+};
+/** aprs.fi map with the 24-hour track of every M0PTN suffix heard in the last 24 hours (newest one if none). */
+function aprsMapUrl() {
+  var calls = [], newest = null;
+  aprsList.forEach(function (e) {
+    if (!newest || e.t > newest.t) newest = e;
+    if (Date.now() - e.t <= DAY) calls.push("a%2F" + e.name);
+  });
+  if (!calls.length) calls.push("a%2F" + (newest ? newest.name : CALLSIGN));
+  return "https://aprs.fi/?call=" + calls.join("%2C") + "&timerange=86400&tail=86400";
+}
 $("refresh").onclick = refresh;
 $("ver").onclick = function () { $("hist").style.display = "flex"; };
 $("histclose").onclick = $("hist").onclick = function (e) { if (e.target === this) $("hist").style.display = "none"; };
