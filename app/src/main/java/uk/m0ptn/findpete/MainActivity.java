@@ -217,6 +217,18 @@ public class MainActivity extends Activity {
         return g;
     }
 
+    /** Short coloured line used as a map key next to the Garmin / APRS status rows. */
+    View keyLine(int colour) {
+        View v = new View(this);
+        v.setBackground(rounded(colour, 2, 0));
+        return v;
+    }
+    LinearLayout.LayoutParams keyLineParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(14), dp(3));
+        p.leftMargin = dp(7);
+        return p;
+    }
+
     Button button(String label, boolean primary) {
         Button b = new Button(this);
         b.setText(label);
@@ -403,6 +415,7 @@ public class MainActivity extends Activity {
         dotGarmin = dot();
         tvGarminRow = text(13, MUT, false);
         r1.addView(dotGarmin, new LinearLayout.LayoutParams(dp(9), dp(9)));
+        r1.addView(keyLine(GARMIN_COL), keyLineParams()); // key: blue = Garmin track
         r1.addView(tvGarminRow, new LinearLayout.LayoutParams(0, -2, 1f));
         tvGarminRow.setPadding(dp(8), 0, 0, 0);
         card.addView(r1, lp(-1, -2, 8));
@@ -411,6 +424,7 @@ public class MainActivity extends Activity {
         dotAprs = dot();
         tvAprsRow = text(13, MUT, false);
         r2.addView(dotAprs, new LinearLayout.LayoutParams(dp(9), dp(9)));
+        r2.addView(keyLine(APRS_COL), keyLineParams()); // key: green = APRS route
         r2.addView(tvAprsRow, new LinearLayout.LayoutParams(0, -2, 1f));
         tvAprsRow.setPadding(dp(8), 0, 0, 0);
         card.addView(r2, lp(-1, -2, 4));
