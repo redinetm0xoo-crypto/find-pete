@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Find Pete map marker (generated from the approved design SVG) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="52dp" android:height="61dp"
+  android:viewportWidth="128" android:viewportHeight="150">
+  <path android:pathData="M50 120 L64 146 L78 120 Z" android:fillColor="#ffffff" android:strokeColor="#f5a524" android:strokeWidth="3" android:strokeLineJoin="round"/>
+  <path android:pathData="M4,64a60,60 0 1 0 120,0a60,60 0 1 0 -120,0z" android:fillColor="#ffffff" android:strokeColor="#f5a524" android:strokeWidth="3"/>
+  <path android:pathData="M40,64a24,24 0 1 0 48,0a24,24 0 1 0 -48,0z" android:fillColor="#f5a524"/>
+  <path android:pathData="M55,64a9,9 0 1 0 18,0a9,9 0 1 0 -18,0z" android:fillColor="#ffffff"/>
+</vector>
