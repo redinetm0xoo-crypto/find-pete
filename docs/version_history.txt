@@ -1,0 +1,9 @@
+Web v1.0 - 30 Nov 2026
+- First web version of Find Pete, same look as the Android app (v1.8).
+- Map tab: Pete's latest position (symbol by source, ring blue = Garmin inReach, green = APRS),
+  his Garmin inReach track from the last 24 hours in blue, and your own position as a blue dot
+  with the straight-line distance to Pete (if you allow location).
+- Message tab: send Pete a message on his inReach. Your reply number box starts with +44.
+- Refreshes every minute. Data comes through the Find Pete relay (Google Apps Script),
+  because browsers can't read Garmin MapShare or aprs.fi directly.
+- Not shown on the web: Pete's home, and the APRS route (only the Android app can read it).
