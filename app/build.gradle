@@ -3,8 +3,8 @@ plugins {
 }
 
 // VERSION: bump both on every release. versionName must match the GitHub release tag (v1.0 -> "1.0").
-def appVersionCode = 7
-def appVersionName = '1.6'
+def appVersionCode = 8
+def appVersionName = '1.7'
 
 android {
     namespace 'uk.m0ptn.findpete'
