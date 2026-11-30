@@ -1,12 +1,75 @@
-Web v1.1 - 30 Nov 2026
+v2.0 - 30 Nov 2026 (Android app and web app)
+- The Android app and the web app now share one version number (the web app was web v1.0 / v1.1).
 - Short blue / green line next to the Garmin and APRS status rows, as a key for the map tracks.
+- "Last seen via ..." can be tapped for both sources: Garmin opens Pete's MapShare page, APRS opens
+  aprs.fi showing the 24-hour track of every M0PTN suffix heard in the last 24 hours.
+  The headline stays white (no coloured link text), with a small arrow to show it can be tapped.
+- Web app: Pete's APRS route from the last 24 hours is now drawn in green. aprs.fi only gives the
+  latest position to the web, so the Find Pete relay keeps its own 24-hour log of APRS positions
+  (started 30 Nov 2026 14:04; it fills in over the first 24 hours).
+- Web app: Pete's home now shows on the map (house symbol), like the Android app.
+- M0PTN-9 pickup symbol: antennas like the real truck - one on a bracket behind the rear window
+  (thick base, thin whip) and the right-hand one showing just above the roof; grey roof rail removed; tow bar added.
 
-Web v1.0 - 30 Nov 2026
-- First web version of Find Pete, same look as the Android app (v1.8).
-- Map tab: Pete's latest position (symbol by source, ring blue = Garmin inReach, green = APRS),
-  his Garmin inReach track from the last 24 hours in blue, and your own position as a blue dot
-  with the straight-line distance to Pete (if you allow location).
-- Message tab: send Pete a message on his inReach. Your reply number box starts with +44.
-- Refreshes every minute. Data comes through the Find Pete relay (Google Apps Script),
-  because browsers can't read Garmin MapShare or aprs.fi directly.
-- Not shown on the web: Pete's home, and the APRS route (only the Android app can read it).
+v1.9 - 30 Nov 2026
+- Pete's map symbol now has a coloured ring showing where the position came from:
+  blue = Garmin inReach, green = APRS (same colours as the tracks).
+- Share link now opens the Find Pete web app (live at redinetm0xoo-crypto.github.io/find-pete).
+- First web app version published: Map | Message tabs, Garmin 24 h track, message box starting +44.
+
+v1.8 - 30 Nov 2026
+- Tabs are now Map | Message (APRS route tab removed; the route is on the Map tab).
+- Map shows Pete's Garmin inReach track from the last 24 hours in blue (dots joined with lines).
+- APRS route from the last 24 hours is now green.
+- Pete's symbol still marks the latest position, chosen by its source.
+- Share button next to Refresh: sends the link to the Find Pete web app via WhatsApp, Messages, email etc.
+
+v1.7 - 30 Nov 2026
+- Latest position map now also shows Pete's APRS route from the last 24 hours: dots joined with lines,
+  read from aprs.fi's map (updated at most every 5 minutes). Shown even when the latest position is Garmin.
+
+v1.6 - 30 Nov 2026
+- Status dots: green = position within 2 hours, amber = 2-24 hours, red = older than 24 hours or check failed.
+- Your own position shows as a blue dot on the map (asks for location permission once).
+- Straight-line distance from you to Pete shows in orange next to "Last seen via ...".
+- Pete's home shows on the map as a house symbol.
+- APRS route tab now opens showing just the map (aprs.fi's side panel closed).
+- M0PTN-7 radio symbol has a longer antenna (and its tip is no longer cut off).
+- Third tab renamed to "Message".
+- Refreshes every minute (was every 2 minutes).
+
+v1.5 - 30 Nov 2026
+- New look in the M0XOO app style: dark theme, amber highlights, header, tabs with amber underline,
+  rounded cards and buttons, status dots (green = last 24 h, amber = older, red = none/error).
+- Map marker shows where the position came from: Garmin GPSMAP 66i, AnyTone handheld (M0PTN-7),
+  black pickup (M0PTN-9), or a plain pin for other suffixes.
+- "Message Pete" is now its own tab; the reply number is pre-filled and editable.
+- Red warning on the Message Pete tab when Pete's Garmin hasn't logged a location in 24 hours.
+- Tap "Last seen via Garmin inReach" to open Pete's full MapShare page.
+- "Update" link in the footer goes to the newest version on GitHub.
+
+v1.4 - 30 Nov 2026
+- "Message Pete": the reply number box is pre-filled with +447702012482 every time.
+  Delete it or type another number (or an email) before sending if you want replies to go elsewhere.
+
+v1.3 - 30 Nov 2026
+- New "Message Pete" button: type a message (up to 160 characters) and it is sent by satellite to
+  Pete's Garmin inReach, the same way as the Message button on his MapShare page.
+- Add your email or mobile (+ and country code) so Pete can reply; the app remembers it.
+
+v1.2 - 29 Nov 2026
+- Fixed Garmin: the MapShare feed starts with an invisible byte order mark, which made the app report
+  "Unexpected token" instead of reading Pete's Garmin position.
+
+v1.1 - 29 Nov 2026
+- New "APRS route" tab: aprs.fi's live map showing the route (track) of every M0PTN suffix heard recently.
+- The time range covers the newest APRS position (24 hours, stepping up to 7 days if the last report is older).
+- "Latest position" tab is the v1.0 map, unchanged.
+
+v1.0 - 29 Nov 2026
+First release.
+- Map showing Pete's most recent position from either Garmin inReach (MapShare) or APRS (aprs.fi).
+- APRS checks M0PTN and every SSID M0PTN-1 to M0PTN-15.
+- Shows the date, time and age of the last update, and which source it came from.
+- Refreshes on opening, every 2 minutes while open, and with the Refresh button.
+- Update check: shows a banner when a newer version is published on GitHub.
