@@ -1,3 +1,6 @@
+v2.0 - 30 Nov 2026
+- Short blue / green line next to the Garmin and APRS status rows, as a key for the map tracks.
+
 v1.9 - 30 Nov 2026
 - Pete's map symbol now has a coloured ring showing where the position came from:
   blue = Garmin inReach, green = APRS (same colours as the tracks).
