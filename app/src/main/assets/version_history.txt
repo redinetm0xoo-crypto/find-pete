@@ -1,10 +1,21 @@
-v2.0 - 30 Nov 2026
+v2.0 - 30 Nov 2026 (Android app and web app)
+- The Android app and the web app now share one version number (the web app was web v1.0 / v1.1).
 - Short blue / green line next to the Garmin and APRS status rows, as a key for the map tracks.
+- "Last seen via ..." can be tapped for both sources: Garmin opens Pete's MapShare page, APRS opens
+  aprs.fi showing the 24-hour track of every M0PTN suffix heard in the last 24 hours.
+  The headline stays white (no coloured link text), with a small arrow to show it can be tapped.
+- Web app: Pete's APRS route from the last 24 hours is now drawn in green. aprs.fi only gives the
+  latest position to the web, so the Find Pete relay keeps its own 24-hour log of APRS positions
+  (started 30 Nov 2026 14:04; it fills in over the first 24 hours).
+- Web app: Pete's home now shows on the map (house symbol), like the Android app.
+- M0PTN-9 pickup symbol: antennas like the real truck - one on a bracket behind the rear window
+  (thick base, thin whip) and the right-hand one showing just above the roof; grey roof rail removed.
 
 v1.9 - 30 Nov 2026
 - Pete's map symbol now has a coloured ring showing where the position came from:
   blue = Garmin inReach, green = APRS (same colours as the tracks).
 - Share link now opens the Find Pete web app (live at redinetm0xoo-crypto.github.io/find-pete).
+- First web app version published: Map | Message tabs, Garmin 24 h track, message box starting +44.
 
 v1.8 - 30 Nov 2026
 - Tabs are now Map | Message (APRS route tab removed; the route is on the Map tab).
