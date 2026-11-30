@@ -86,6 +86,8 @@ public class MainActivity extends Activity {
     static final String REPO = "redinetm0xoo-crypto/find-pete";
     static final String LATEST_RELEASE = "https://github.com/" + REPO + "/releases/latest";
     static final String WEB_APP = "https://redinetm0xoo-crypto.github.io/find-pete/"; // always the latest web app version
+    // Find Pete web relay (Google Apps Script): the app uploads the APRS route it reads from aprs.fi so the web app can draw it
+    static final String RELAY = "https://script.google.com/macros/s/AKfycbxZfH3-i5gn8EpMj-OHYhbXl59OaQ1d3YyVqn_6COTo3sq_WCIaLfbrXjOSXpuu7qU-/exec";
     static final long REFRESH_MS = 60 * 1000L; // refresh every minute
     static final long DAY_MS = 24 * 60 * 60 * 1000L;
     // MapShare "Send Message" - the same request Pete's MapShare page makes (not an official Garmin API).
@@ -716,7 +718,30 @@ public class MainActivity extends Activity {
             }
             trackLoading = false;
             try { drawTrack(new JSONArray(json)); } catch (Exception ignored) { }
+            final String route = json;
+            pool.execute(() -> uploadRoute(route));
         });
+    }
+
+    /** Sends the APRS route read from aprs.fi to the Find Pete relay, so the web app shows the same 24 h route. */
+    static void uploadRoute(String linesJson) {
+        HttpURLConnection c = null;
+        try {
+            byte[] data = ("{\"action\":\"route\",\"lines\":" + linesJson + "}").getBytes(StandardCharsets.UTF_8);
+            c = (HttpURLConnection) new URL(RELAY).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setInstanceFollowRedirects(false); // the relay stores the route on the POST itself; the redirect is only its reply
+            c.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
+            try (OutputStream out = c.getOutputStream()) { out.write(data); }
+            c.getResponseCode();
+        } catch (Exception ignored) {
+            // best effort: the app works the same without it
+        } finally {
+            if (c != null) c.disconnect();
+        }
     }
 
     /** Blue dots joined by a line for every Garmin inReach point from the last 24 hours. */
