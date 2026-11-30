@@ -1,3 +1,7 @@
+v1.7 - 30 Nov 2026
+- Latest position map now also shows Pete's APRS route from the last 24 hours: dots joined with lines,
+  read from aprs.fi's map (updated at most every 5 minutes). Shown even when the latest position is Garmin.
+
 v1.6 - 30 Nov 2026
 - Status dots: green = position within 2 hours, amber = 2-24 hours, red = older than 24 hours or check failed.
 - Your own position shows as a blue dot on the map (asks for location permission once).
