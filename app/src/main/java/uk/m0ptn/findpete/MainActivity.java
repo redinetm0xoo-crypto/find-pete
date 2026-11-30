@@ -744,15 +744,37 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** A track dot that shows a small box with its source and date/time when tapped (like Pete's symbol). */
+    Marker routePoint(GeoPoint gp, Drawable icon, String title, long timeMs) {
+        Marker d = new Marker(map);
+        d.setPosition(gp);
+        d.setIcon(icon);
+        d.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
+        d.setInfoWindowAnchor(Marker.ANCHOR_CENTER, 0f);
+        d.setTitle(title);
+        d.setSnippet(timeMs > 0 ? fmtTime(timeMs) + " \u00b7 " + ago(timeMs) : "time not known");
+        d.setOnMarkerClickListener((m, mv) -> { // one box open at a time; tap the box to close it
+            org.osmdroid.views.overlay.infowindow.InfoWindow.closeAllInfoWindowsOn(mv);
+            m.showInfoWindow();
+            return true;
+        });
+        return d;
+    }
+
     /** Blue dots joined by a line for every Garmin inReach point from the last 24 hours. */
     void drawGarminTrack(List<Fix> pts) {
         map.getOverlays().removeAll(garminOverlays);
         garminOverlays.clear();
         List<GeoPoint> gps = new ArrayList<>();
+        List<Long> gtimes = new ArrayList<>(); // ms, one per point (for the tap pop-up)
         for (Fix f : pts) {
             GeoPoint gp = new GeoPoint(f.lat, f.lon);
-            if (!gps.isEmpty() && gps.get(gps.size() - 1).equals(gp)) continue;
+            if (!gps.isEmpty() && gps.get(gps.size() - 1).equals(gp)) {
+                gtimes.set(gtimes.size() - 1, f.timeMs);
+                continue;
+            }
             gps.add(gp);
+            gtimes.add(f.timeMs);
         }
         if (!gps.isEmpty()) {
             if (gps.size() > 1) {
@@ -764,14 +786,8 @@ public class MainActivity extends Activity {
                 garminOverlays.add(pl);
             }
             Drawable dotIcon = new android.graphics.drawable.BitmapDrawable(getResources(), routeDot(GARMIN_COL));
-            for (GeoPoint gp : gps) {
-                Marker d = new Marker(map);
-                d.setPosition(gp);
-                d.setIcon(dotIcon);
-                d.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
-                d.setInfoWindow(null);
-                d.setOnMarkerClickListener((m, mv) -> true);
-                garminOverlays.add(d);
+            for (int k = 0; k < gps.size(); k++) {
+                garminOverlays.add(routePoint(gps.get(k), dotIcon, "Garmin inReach position", gtimes.get(k)));
             }
             int insertAt = marker == null ? map.getOverlays().size() : Math.max(0, map.getOverlays().indexOf(marker));
             map.getOverlays().addAll(insertAt, garminOverlays);
@@ -795,6 +811,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < lines.length(); i++) {
             JSONArray line = lines.getJSONArray(i);
             List<GeoPoint> pts = new ArrayList<>();
+            List<Long> times = new ArrayList<>(); // seconds, one per point (for the tap pop-up)
             for (int j = 0; j < line.length(); j++) {
                 JSONArray p = line.getJSONArray(j);
                 long t = p.optLong(2, 0);
@@ -802,11 +819,15 @@ public class MainActivity extends Activity {
                 if (t == 0) { // the station's own symbol has no time: keep it only if it is a recent APRS fix
                     boolean recent = false;
                     for (Fix f : aprsAll) if (Math.abs(f.lat - gp.getLatitude()) < 1e-4 && Math.abs(f.lon - gp.getLongitude()) < 1e-4
-                            && f.timeMs / 1000 >= cutoff) recent = true;
+                            && f.timeMs / 1000 >= cutoff) { recent = true; t = f.timeMs / 1000; }
                     if (!recent) continue;
                 } else if (t < cutoff) continue;
-                if (!pts.isEmpty() && pts.get(pts.size() - 1).equals(gp)) continue;
+                if (!pts.isEmpty() && pts.get(pts.size() - 1).equals(gp)) {
+                    times.set(times.size() - 1, Math.max(times.get(times.size() - 1), t));
+                    continue;
+                }
                 pts.add(gp);
+                times.add(t);
             }
             if (pts.isEmpty()) continue;
             if (pts.size() > 1) {
@@ -817,14 +838,8 @@ public class MainActivity extends Activity {
                 pl.setInfoWindow(null);
                 trackOverlays.add(pl);
             }
-            for (GeoPoint gp : pts) {
-                Marker d = new Marker(map);
-                d.setPosition(gp);
-                d.setIcon(dotIcon);
-                d.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
-                d.setInfoWindow(null);
-                d.setOnMarkerClickListener((m, mv) -> true);
-                trackOverlays.add(d);
+            for (int k = 0; k < pts.size(); k++) {
+                trackOverlays.add(routePoint(pts.get(k), dotIcon, "APRS position", times.get(k) * 1000L));
             }
         }
         map.getOverlays().addAll(insertAt, trackOverlays);
