@@ -3,6 +3,12 @@ package uk.m0ptn.findpete;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.widget.EditText;
+import android.widget.Toast;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -35,6 +41,10 @@ import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserFactory;
 
 import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.net.CookieHandler;
+import java.net.CookieManager;
+import java.net.URLEncoder;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.net.HttpURLConnection;
@@ -58,6 +68,11 @@ public class MainActivity extends Activity {
     static final String APRS_KEY = BuildConfig.APRS_KEY;
     static final String REPO = "redinetm0xoo-crypto/find-pete";
     static final long REFRESH_MS = 2 * 60 * 1000L;
+    // MapShare "Send Message" - the same request Pete's MapShare page makes (not an official Garmin API).
+    static final String MAPSHARE_PAGE = "https://share.garmin.com/PeterNewman";
+    static final String MAPSHARE_SEND = MAPSHARE_PAGE + "/Map/SendMessageToDevices";
+    static final String GARMIN_DEVICE_ID = "425003"; // Pete's AssignedDeviceId on MapShare (GPSMAP 66i)
+    static final int MAX_MESSAGE = 160;              // limit shown on the MapShare form
 
     /** One position fix from one source. */
     static class Fix {
@@ -100,6 +115,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (CookieHandler.getDefault() == null) CookieHandler.setDefault(new CookieManager()); // MapShare session cookies
         Configuration.getInstance().setUserAgentValue("FindPete/" + BuildConfig.VERSION_NAME + " (" + getPackageName() + ")");
         Configuration.getInstance().setOsmdroidBasePath(getCacheDir());
         Configuration.getInstance().setOsmdroidTileCache(new java.io.File(getCacheDir(), "tiles"));
@@ -235,6 +251,11 @@ public class MainActivity extends Activity {
         btnRefresh.setAllCaps(false);
         btnRefresh.setOnClickListener(v -> refresh());
         row.addView(btnRefresh);
+        Button btnMsg = new Button(this);
+        btnMsg.setText("Message Pete");
+        btnMsg.setAllCaps(false);
+        btnMsg.setOnClickListener(v -> showMessageBox());
+        row.addView(btnMsg);
         tvStatus = text(12, 0xFF777777, false);
         tvStatus.setPadding(dp(12), 0, 0, 0);
         row.addView(tvStatus, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -316,6 +337,126 @@ public class MainActivity extends Activity {
         if (force || !url.equals(aprsWebUrl)) {
             aprsWebUrl = url;
             aprsWeb.loadUrl(url);
+        }
+    }
+
+    // ------------------------------------------------------------------ Message Pete (Garmin MapShare)
+
+    void showMessageBox() {
+        SharedPreferences prefs = getSharedPreferences("findpete", MODE_PRIVATE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+
+        TextView info = text(13, 0xFF555555, false);
+        info.setText("Sent by satellite to Pete's Garmin inReach. Put your email or mobile (full number starting + and country code, e.g. +447700900123) so Pete can reply.");
+        box.addView(info);
+
+        EditText from = new EditText(this);
+        from.setHint("Your email or mobile");
+        from.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        from.setSingleLine(true);
+        from.setText(prefs.getString("from", ""));
+        box.addView(from);
+
+        EditText msg = new EditText(this);
+        msg.setHint("Your message");
+        msg.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        msg.setMinLines(3);
+        msg.setGravity(Gravity.TOP | Gravity.START);
+        msg.setFilters(new android.text.InputFilter[]{ new android.text.InputFilter.LengthFilter(MAX_MESSAGE) });
+        box.addView(msg);
+
+        TextView left = text(12, 0xFF777777, false);
+        left.setGravity(Gravity.END);
+        left.setText(MAX_MESSAGE + " characters remaining");
+        box.addView(left);
+        msg.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void afterTextChanged(Editable e) { left.setText((MAX_MESSAGE - e.length()) + " characters remaining"); }
+        });
+
+        AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("Message Pete")
+                .setView(box)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Send", null)
+                .create();
+        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String f = from.getText().toString().trim();
+            String m = msg.getText().toString().trim();
+            if (m.isEmpty()) { msg.setError("Type a message"); return; }
+            if (!f.isEmpty() && !(f.contains("@") || f.matches("\\+[0-9 ]{8,}"))) {
+                from.setError("Email, or mobile starting + and country code");
+                return;
+            }
+            prefs.edit().putString("from", f).apply();
+            Button send = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+            send.setEnabled(false);
+            send.setText("Sending…");
+            pool.execute(() -> {
+                String err = null;
+                try { sendGarminMessage(f, m); } catch (Exception e) { err = shortErr(e); }
+                final String fe = err;
+                ui.post(() -> {
+                    if (fe == null) {
+                        Toast.makeText(this, "Message sent to Pete's inReach", Toast.LENGTH_LONG).show();
+                        dlg.dismiss();
+                    } else {
+                        send.setEnabled(true);
+                        send.setText("Send");
+                        new AlertDialog.Builder(this).setTitle("Not sent")
+                                .setMessage("Garmin didn't accept the message: " + fe)
+                                .setPositiveButton("OK", null).show();
+                    }
+                });
+            });
+        }));
+        dlg.show();
+    }
+
+    /** Same request as the "Send Message" form on Pete's MapShare page. Throws if Garmin reports a problem. */
+    static void sendGarminMessage(String from, String text) throws Exception {
+        // Open the MapShare page first, like a browser would: picks up session cookies and any anti-forgery token.
+        String page = httpGet(MAPSHARE_PAGE, "text/html");
+        String token = null;
+        java.util.regex.Matcher tm = java.util.regex.Pattern
+                .compile("name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").matcher(page);
+        if (tm.find()) token = tm.group(1);
+
+        StringBuilder body = new StringBuilder();
+        body.append("deviceIds=").append(URLEncoder.encode(GARMIN_DEVICE_ID, "UTF-8"));
+        body.append("&messageText=").append(URLEncoder.encode(text, "UTF-8"));
+        body.append("&fromAddr=").append(URLEncoder.encode(from.isEmpty() ? "none" : from, "UTF-8"));
+        if (token != null) body.append("&__RequestVerificationToken=").append(URLEncoder.encode(token, "UTF-8"));
+        byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
+
+        HttpURLConnection c = (HttpURLConnection) new URL(MAPSHARE_SEND).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("User-Agent", "FindPete/" + BuildConfig.VERSION_NAME + " (+https://github.com/" + REPO + ")");
+        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
+        c.setRequestProperty("Accept", "application/json, text/javascript, */*; q=0.01");
+        c.setRequestProperty("X-Requested-With", "XMLHttpRequest");
+        c.setRequestProperty("Origin", "https://share.garmin.com");
+        c.setRequestProperty("Referer", MAPSHARE_PAGE);
+        try {
+            try (OutputStream out = c.getOutputStream()) { out.write(data); }
+            int code = c.getResponseCode();
+            InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
+            String resp = in == null ? "" : new String(readAll(in), StandardCharsets.UTF_8);
+            if (code != 200) throw new Exception("HTTP " + code);
+            JSONObject r;
+            try { r = new JSONObject(resp); } catch (Exception e) { throw new Exception("unexpected reply from Garmin"); }
+            // The MapShare page treats it as failed only when success is false AND an error is given.
+            if (!r.optBoolean("success", false) && !r.isNull("error") && r.has("error")) {
+                throw new Exception(r.optString("error"));
+            }
+        } finally {
+            c.disconnect();
         }
     }
 
