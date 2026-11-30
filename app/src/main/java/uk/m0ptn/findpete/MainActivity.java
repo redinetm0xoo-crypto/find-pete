@@ -400,6 +400,7 @@ public class MainActivity extends Activity {
         tvHeadline.setText("Looking for Pete…");
         tvHeadline.setOnClickListener(v -> {
             if (best != null && best == garmin) open(MAPSHARE_PAGE);
+            else if (best != null && best == aprs) open(aprsMapUrl());
         });
         LinearLayout headRow = new LinearLayout(this);
         headRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -646,6 +647,21 @@ public class MainActivity extends Activity {
         msgPage.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
         infoCard.setVisibility(idx == 1 ? View.GONE : View.VISIBLE);
         if (idx == 1) updateWarning();
+    }
+
+    /** aprs.fi map with the 24-hour track of every M0PTN suffix heard in the last 24 hours (newest one if none). */
+    String aprsMapUrl() {
+        StringBuilder calls = new StringBuilder();
+        long cutoff = System.currentTimeMillis() - DAY_MS;
+        Fix newest = null;
+        for (Fix f : aprsAll) {
+            if (newest == null || f.timeMs > newest.timeMs) newest = f;
+            if (f.timeMs < cutoff) continue;
+            if (calls.length() > 0) calls.append("%2C");
+            calls.append("a%2F").append(f.label);
+        }
+        if (calls.length() == 0) calls.append("a%2F").append(newest != null ? newest.label : CALLSIGN);
+        return "https://aprs.fi/?call=" + calls + "&timerange=86400&tail=86400";
     }
 
     /** Android share sheet (WhatsApp, Messages, email...) with the link to the latest Find Pete web app. */
@@ -1169,14 +1185,9 @@ public class MainActivity extends Activity {
         }
         boolean isGarmin = !"APRS".equals(b.source);
         String who = isGarmin ? b.source : "APRS " + b.label;
-        if (isGarmin) {
-            // Tappable: opens Pete's full MapShare page
-            tvHeadline.setText(underline("Last seen via " + who + " \u2197"));
-            tvHeadline.setTextColor(ACC);
-        } else {
-            tvHeadline.setText("Last seen via " + who);
-            tvHeadline.setTextColor(TX);
-        }
+        // Tappable: Garmin opens Pete's MapShare page, APRS opens aprs.fi with every M0PTN station's 24 h track
+        tvHeadline.setText("Last seen via " + who + " \u2197");
+        tvHeadline.setTextColor(TX);
         tvWhen.setText(fmtTime(b.timeMs) + "  \u00b7  " + ago(b.timeMs)
                 + String.format(Locale.UK, "\n%.5f, %.5f", b.lat, b.lon));
 
