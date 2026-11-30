@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
     static final String MAPSHARE_PAGE = "https://share.garmin.com/PeterNewman";
     static final String MAPSHARE_SEND = MAPSHARE_PAGE + "/Map/SendMessageToDevices";
     static final String GARMIN_DEVICE_ID = "425003"; // Pete's AssignedDeviceId on MapShare (GPSMAP 66i)
+    static final String DEFAULT_FROM = "+447702012482"; // reply number pre-filled in the Message Pete box
     static final int MAX_MESSAGE = 160;              // limit shown on the MapShare form
 
     /** One position fix from one source. */
@@ -356,7 +357,7 @@ public class MainActivity extends Activity {
         from.setHint("Your email or mobile");
         from.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
         from.setSingleLine(true);
-        from.setText(prefs.getString("from", ""));
+        from.setText(DEFAULT_FROM); // pre-filled every time; delete or change it before sending
         box.addView(from);
 
         EditText msg = new EditText(this);
