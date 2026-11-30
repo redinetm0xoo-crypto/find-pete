@@ -1,3 +1,8 @@
+v1.9 - 30 Nov 2026
+- Pete's map symbol now has a coloured ring showing where the position came from:
+  blue = Garmin inReach, green = APRS (same colours as the tracks).
+- Share link now opens the Find Pete web app (live at redinetm0xoo-crypto.github.io/find-pete).
+
 v1.8 - 30 Nov 2026
 - Tabs are now Map | Message (APRS route tab removed; the route is on the Map tab).
 - Map shows Pete's Garmin inReach track from the last 24 hours in blue (dots joined with lines).
