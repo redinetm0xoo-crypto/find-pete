@@ -33,6 +33,7 @@ main{flex:1;position:relative;min-height:0}
 #when{color:var(--mut);font-size:13px;margin-top:3px;white-space:pre-line}
 .row{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;margin-top:6px}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--line);flex:none}
+.key{width:14px;height:3px;border-radius:2px;flex:none}
 .btns{display:flex;align-items:center;gap:8px;margin-top:10px}
 .btn{border:0;border-radius:10px;padding:10px 16px;font:700 15px inherit;font-family:inherit;cursor:pointer;background:var(--btn2);color:var(--tx)}
 .btn.pri{background:var(--acc);color:var(--accd)}
@@ -83,13 +84,16 @@ textarea{min-height:110px;resize:vertical}
   <div class="card">
     <div id="head"><div id="headline">Checking…</div><div id="dist"></div></div>
     <div id="when"></div>
-    <div class="row"><span class="dot" id="dg"></span><span id="rg">Garmin: checking…</span></div>
-    <div class="row"><span class="dot" id="da"></span><span id="ra">APRS (M0PTN, -1…-15): checking…</span></div>
+    <div class="row"><span class="dot" id="dg"></span><span class="key" style="background:#1d6fe5"></span><span id="rg">Garmin: checking…</span></div>
+    <div class="row"><span class="dot" id="da"></span><span class="key" style="background:#22c55e"></span><span id="ra">APRS (M0PTN, -1…-15): checking…</span></div>
     <div class="btns"><button class="btn" id="refresh">Refresh</button><span id="status"></span></div>
   </div>
 </div>
-<footer>Built by <a href="https://www.qrz.com/db/M0PTN" target="_blank" rel="noopener">M0PTN</a> &nbsp;|&nbsp; <a id="ver">v1.0</a></footer>
-<div id="hist"><div class="card"><p class="ttl">Version history</p><pre>Web v1.0 - 30 Nov 2026
+<footer>Built by <a href="https://www.qrz.com/db/M0PTN" target="_blank" rel="noopener">M0PTN</a> &nbsp;|&nbsp; <a id="ver">v1.1</a></footer>
+<div id="hist"><div class="card"><p class="ttl">Version history</p><pre>Web v1.1 - 30 Nov 2026
+- Short blue / green line next to the Garmin and APRS status rows, as a key for the map tracks.
+
+Web v1.0 - 30 Nov 2026
 - First web version of Find Pete, same look as the Android app (v1.8).
 - Map tab: Pete&#x27;s latest position (symbol by source, ring blue = Garmin inReach, green = APRS),
   his Garmin inReach track from the last 24 hours in blue, and your own position as a blue dot
