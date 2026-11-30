@@ -1,3 +1,7 @@
+v2.2 - 30 Nov 2026 (Android app and web app)
+- Tap any blue (Garmin) or green (APRS) dot on the map to see a small box with when Pete was there
+  (date, time and how long ago), like tapping Pete's symbol.
+
 v2.1 - 30 Nov 2026 (Android app and web app)
 - Web app now draws the full APRS route from the last 24 hours, the same route the Android app shows.
   The Android app reads it from aprs.fi's map (as before) and also sends it to the Find Pete relay,
