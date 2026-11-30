@@ -1,3 +1,6 @@
+Web v1.1 - 30 Nov 2026
+- Short blue / green line next to the Garmin and APRS status rows, as a key for the map tracks.
+
 Web v1.0 - 30 Nov 2026
 - First web version of Find Pete, same look as the Android app (v1.8).
 - Map tab: Pete's latest position (symbol by source, ring blue = Garmin inReach, green = APRS),
