@@ -1,3 +1,13 @@
+v1.5 - 30 Nov 2026
+- New look in the M0XOO app style: dark theme, amber highlights, header, tabs with amber underline,
+  rounded cards and buttons, status dots (green = last 24 h, amber = older, red = none/error).
+- Map marker shows where the position came from: Garmin GPSMAP 66i, AnyTone handheld (M0PTN-7),
+  black pickup (M0PTN-9), or a plain pin for other suffixes.
+- "Message Pete" is now its own tab; the reply number is pre-filled and editable.
+- Red warning on the Message Pete tab when Pete's Garmin hasn't logged a location in 24 hours.
+- Tap "Last seen via Garmin inReach" to open Pete's full MapShare page.
+- "Update" link in the footer goes to the newest version on GitHub.
+
 v1.4 - 30 Nov 2026
 - "Message Pete": the reply number box is pre-filled with +447702012482 every time.
   Delete it or type another number (or an email) before sending if you want replies to go elsewhere.
