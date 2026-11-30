@@ -4,8 +4,8 @@
   android:width="52dp" android:height="80dp"
   android:viewportWidth="128" android:viewportHeight="196">
   <group android:translateX="0" android:translateY="46">
-    <path android:pathData="M50 120 L64 146 L78 120 Z" android:fillColor="#ffffff" android:strokeColor="#f5a524" android:strokeWidth="3" android:strokeLineJoin="round"/>
-    <path android:pathData="M4,64a60,60 0 1 0 120,0a60,60 0 1 0 -120,0z" android:fillColor="#ffffff" android:strokeColor="#f5a524" android:strokeWidth="3"/>
+    <path android:pathData="M50 120 L64 146 L78 120 Z" android:fillColor="#ffffff" android:strokeColor="#22c55e" android:strokeWidth="5" android:strokeLineJoin="round"/>
+    <path android:pathData="M4,64a60,60 0 1 0 120,0a60,60 0 1 0 -120,0z" android:fillColor="#ffffff" android:strokeColor="#22c55e" android:strokeWidth="5"/>
     <path android:pathData="M43,118a24,4 0 1 0 48,0a24,4 0 1 0 -48,0z" android:fillColor="#e3e6ea"/>
     <group android:translateX="64" android:translateY="68">
       <path android:pathData="M-12.5,-110h0a4.5,4.5 0 0 1 4.5,4.5v57a4.5,4.5 0 0 1 -4.5,4.5h0a4.5,4.5 0 0 1 -4.5,-4.5v-57a4.5,4.5 0 0 1 4.5,-4.5z" android:fillColor="#141414"/>
