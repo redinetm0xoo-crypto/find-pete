@@ -89,8 +89,14 @@ textarea{min-height:110px;resize:vertical}
     <div class="btns"><button class="btn" id="refresh">Refresh</button><span id="status"></span></div>
   </div>
 </div>
-<footer>Built by <a href="https://www.qrz.com/db/M0PTN" target="_blank" rel="noopener">M0PTN</a> &nbsp;|&nbsp; <a id="ver">v2.0</a></footer>
-<div id="hist"><div class="card"><p class="ttl">Version history</p><pre>v2.0 - 30 Nov 2026 (Android app and web app)
+<footer>Built by <a href="https://www.qrz.com/db/M0PTN" target="_blank" rel="noopener">M0PTN</a> &nbsp;|&nbsp; <a id="ver">v2.1</a></footer>
+<div id="hist"><div class="card"><p class="ttl">Version history</p><pre>v2.1 - 30 Nov 2026 (Android app and web app)
+- Web app now draws the full APRS route from the last 24 hours, the same route the Android app shows.
+  The Android app reads it from aprs.fi&#x27;s map (as before) and also sends it to the Find Pete relay,
+  so the web map is up to date whenever the app has been open. The relay&#x27;s own 5-minute log fills
+  in any time after that.
+
+v2.0 - 30 Nov 2026 (Android app and web app)
 - The Android app and the web app now share one version number (the web app was web v1.0 / v1.1).
 - Short blue / green line next to the Garmin and APRS status rows, as a key for the map tracks.
 - "Last seen via ..." can be tapped for both sources: Garmin opens Pete&#x27;s MapShare page, APRS opens
@@ -242,11 +248,13 @@ function drawGarminTrack(track) {
   });
 }
 
-/** Green dots joined by lines for each APRS station's positions from the last 24 hours (logged by the relay). */
-function drawAprsTrack(tracks) {
+/** Green dots joined by lines: the 24 h APRS route the Android app read from aprs.fi, plus the relay's own log. */
+function drawAprsTrack(tracks, route) {
   aprsLayer.clearLayers();
-  Object.keys(tracks || {}).forEach(function (name) {
-    var pts = tracks[name].filter(function (p) { return Date.now() - p[2] <= DAY; })
+  var lines = (route || []).slice();
+  Object.keys(tracks || {}).forEach(function (name) { lines.push(tracks[name]); });
+  lines.forEach(function (line) {
+    var pts = line.filter(function (p) { return Date.now() - p[2] <= DAY; })
       .map(function (p) { return [p[0], p[1]]; });
     if (pts.length > 1) L.polyline(pts, {color: C.aprs, weight: 3, opacity: 1, interactive: false}).addTo(aprsLayer);
     pts.forEach(function (p) {
@@ -299,7 +307,7 @@ function refresh() {
       d.aprs.forEach(function (e) { if (!aprs || e.t > aprs.t) aprs = {src: "aprs", label: e.name, lat: e.lat, lon: e.lon, t: e.t, extra: e.comment}; });
       aErr = null;
     } else aErr = d.aprsErr || "no reply";
-    if (d.aprsTrack) drawAprsTrack(d.aprsTrack);
+    if (d.aprsTrack || d.aprsRoute) drawAprsTrack(d.aprsTrack, d.aprsRoute);
     if (d.home && !homeMarker) { // Pete's home (location kept in the relay, not in this public page)
       homeMarker = L.marker(d.home, {zIndexOffset: -500, icon: L.divIcon({className: "pete",
         html: HOME_SVG.replace("<svg", '<svg width="34" height="34"'), iconSize: [34, 34], iconAnchor: [17, 17]})})
