@@ -78,11 +78,14 @@ public class MainActivity extends Activity {
 
     // ---- Sources ----
     static final String GARMIN_FEED = "https://share.garmin.com/Feed/Share/PeterNewman";
+    static final int APRS_COL = 0xFF22C55E;   // APRS route: green
+    static final int GARMIN_COL = 0xFF1D6FE5; // Garmin track: blue
     static final String CALLSIGN = "M0PTN";
     // Pete's aprs.fi API key is injected at build time from the APRS_KEY repo secret (kept out of the public source).
     static final String APRS_KEY = BuildConfig.APRS_KEY;
     static final String REPO = "redinetm0xoo-crypto/find-pete";
     static final String LATEST_RELEASE = "https://github.com/" + REPO + "/releases/latest";
+    static final String WEB_APP = "https://redinetm0xoo-crypto.github.io/find-pete/"; // always the latest web app version
     static final long REFRESH_MS = 60 * 1000L; // refresh every minute
     static final long DAY_MS = 24 * 60 * 60 * 1000L;
     // MapShare "Send Message" - the same request Pete's MapShare page makes (not an official Garmin API).
@@ -116,21 +119,20 @@ public class MainActivity extends Activity {
     int markerRes;
     MyLocationNewOverlay myLocation;
     WebView trackWeb;                                // hidden aprs.fi page used only to read the APRS route
-    final List<Overlay> trackOverlays = new ArrayList<>();
+    final List<Overlay> trackOverlays = new ArrayList<>();         // APRS route (green)
+    final List<Overlay> garminOverlays = new ArrayList<>();        // Garmin inReach track (blue)
     long lastTrackLoadMs;
     boolean trackLoading;
     TextView tvDist;
-    WebView aprsWeb;
     View mapPage, msgPage, infoCard;
-    TextView[] tabs = new TextView[3];
-    View[] tabBars = new View[3];
+    TextView[] tabs = new TextView[2];
+    View[] tabBars = new View[2];
     int currentTab;
-    String aprsWebUrl;                       // URL currently loaded in the aprs.fi view
     List<Fix> aprsAll = new ArrayList<>();   // latest fix of every APRS suffix found
     TextView tvHeadline, tvWhen, tvGarminRow, tvAprsRow, tvUpdate, tvStatus, tvWarn, tvMsgResult, tvLeft;
     View dotGarmin, dotAprs;
     EditText etFrom, etMsg;
-    Button btnRefresh, btnSend;
+    Button btnRefresh, btnShare, btnSend;
     final Handler ui = new Handler(Looper.getMainLooper());
     final ExecutorService pool = Executors.newFixedThreadPool(3);
     Fix garmin, aprs, best;
@@ -170,7 +172,6 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         map.onResume();
-        aprsWeb.onResume();
         if (myLocation != null) myLocation.enableMyLocation();
         ui.removeCallbacks(autoRefresh);
         ui.removeCallbacks(tick);
@@ -182,7 +183,6 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         map.onPause();
-        aprsWeb.onPause();
         if (myLocation != null) myLocation.disableMyLocation();
         ui.removeCallbacks(autoRefresh);
         ui.removeCallbacks(tick);
@@ -192,7 +192,6 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         pool.shutdownNow();
-        aprsWeb.destroy();
         trackWeb.destroy();
     }
 
@@ -319,8 +318,8 @@ public class MainActivity extends Activity {
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         tabRow.setBackgroundColor(HDR);
-        String[] names = {"Latest position", "APRS route", "Message"};
-        for (int i = 0; i < 3; i++) {
+        String[] names = {"Map", "Message"};
+        for (int i = 0; i < 2; i++) {
             final int idx = i;
             LinearLayout cell = new LinearLayout(this);
             cell.setOrientation(LinearLayout.VERTICAL);
@@ -345,7 +344,7 @@ public class MainActivity extends Activity {
         FrameLayout pages = new FrameLayout(this);
         pages.setBackgroundColor(BG);
 
-        // 1. Latest position: map with OSM attribution
+        // 1. Map: Pete's latest position, APRS route and OSM attribution
         FrameLayout mapBox = new FrameLayout(this);
         map = new MapView(this);
         map.setTileSource(TileSourceFactory.MAPNIK);
@@ -371,27 +370,7 @@ public class MainActivity extends Activity {
         mapPage = mapBox;
         pages.addView(mapBox, new FrameLayout.LayoutParams(-1, -1));
 
-        // 2. APRS route: aprs.fi live map
-        aprsWeb = new WebView(this);
-        WebSettings ws = aprsWeb.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setBuiltInZoomControls(true);
-        ws.setDisplayZoomControls(false);
-        aprsWeb.setWebViewClient(new WebViewClient() { // keep aprs.fi inside the app
-            @Override public void onPageFinished(WebView view, String url) {
-                // Show just the map: close aprs.fi's right-hand panel using aprs.fi's own right_hide() function
-                // (it toggles, so only call it while the panel is visible). Retries until the page script has loaded.
-                view.evaluateJavascript("(function(){var n=0;var t=setInterval(function(){n++;"
-                        + "var p=document.getElementById('panel');"
-                        + "if(typeof right_hide==='function'&&p){if(p.style.visibility!=='hidden')right_hide();clearInterval(t);}"
-                        + "else if(n>40)clearInterval(t);},250);})();", null);
-            }
-        });
-        aprsWeb.setVisibility(View.GONE);
-        pages.addView(aprsWeb, new FrameLayout.LayoutParams(-1, -1));
-
-        // 3. Message Pete
+        // 2. Message Pete
         msgPage = buildMessagePage();
         msgPage.setVisibility(View.GONE);
         pages.addView(msgPage, new FrameLayout.LayoutParams(-1, -1));
@@ -440,6 +419,11 @@ public class MainActivity extends Activity {
         btnRefresh = button("Refresh", false);
         btnRefresh.setOnClickListener(v -> refresh());
         row.addView(btnRefresh);
+        btnShare = button("Share", false);
+        btnShare.setOnClickListener(v -> shareWebApp());
+        LinearLayout.LayoutParams shp = new LinearLayout.LayoutParams(-2, -2);
+        shp.leftMargin = dp(8);
+        row.addView(btnShare, shp);
         tvStatus = text(12, MUT, false);
         tvStatus.setPadding(dp(12), 0, 0, 0);
         row.addView(tvStatus, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -640,49 +624,26 @@ public class MainActivity extends Activity {
 
     void showTab(int idx) {
         currentTab = idx;
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 2; i++) {
             tabs[i].setTextColor(i == idx ? TX : MUT);
             tabBars[i].setBackgroundColor(i == idx ? ACC : 0x00000000);
         }
         mapPage.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
-        aprsWeb.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
-        msgPage.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
-        infoCard.setVisibility(idx == 2 ? View.GONE : View.VISIBLE);
-        if (idx == 1) loadAprsRoute(false);
-        if (idx == 2) updateWarning();
+        msgPage.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
+        infoCard.setVisibility(idx == 1 ? View.GONE : View.VISIBLE);
+        if (idx == 1) updateWarning();
     }
 
-    static final long[] APRS_RANGES = {86400, 172800, 259200, 345600, 432000, 518400, 604800}; // aprs.fi's own choices
-
-    /** aprs.fi map URL showing every recently heard suffix with its track (route) over a time range that reaches the newest fix. */
-    String aprsRouteUrl() {
-        Fix newest = null;
-        for (Fix f : aprsAll) if (newest == null || f.timeMs > newest.timeMs) newest = f;
-        long range = APRS_RANGES[APRS_RANGES.length - 1];
-        if (newest != null) {
-            long need = (System.currentTimeMillis() - newest.timeMs) / 1000 + 3600;
-            for (long r : APRS_RANGES) if (r >= need) { range = r; break; }
-        }
-        StringBuilder calls = new StringBuilder();
-        long cutoff = System.currentTimeMillis() - range * 1000L;
-        for (Fix f : aprsAll) {
-            if (f.timeMs < cutoff) continue; // too old to have a route in this range
-            if (calls.length() > 0) calls.append("%2C");
-            calls.append("a%2F").append(f.label);
-        }
-        if (calls.length() == 0) calls.append("a%2F").append(newest != null ? newest.label : CALLSIGN);
-        return "https://aprs.fi/?call=" + calls + "&timerange=" + range + "&tail=" + range;
+    /** Android share sheet (WhatsApp, Messages, email...) with the link to the latest Find Pete web app. */
+    void shareWebApp() {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "Find Pete");
+        send.putExtra(Intent.EXTRA_TEXT, "Find Pete (M0PTN) – latest position: " + WEB_APP);
+        startActivity(Intent.createChooser(send, "Share Find Pete"));
     }
 
-    void loadAprsRoute(boolean force) {
-        String url = aprsRouteUrl();
-        if (force || !url.equals(aprsWebUrl)) {
-            aprsWebUrl = url;
-            aprsWeb.loadUrl(url);
-        }
-    }
-
-    // ------------------------------------------------------------------ APRS route on the Latest position map
+    // ------------------------------------------------------------------ APRS route on the Map tab
 
     /** JS run inside the hidden aprs.fi page: returns the plotted route lines with each point's time. */
     static final String TRACK_JS = "(function(){if(typeof LM==='undefined'||typeof L==='undefined')return null;"
@@ -728,6 +689,41 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Blue dots joined by a line for every Garmin inReach point from the last 24 hours. */
+    void drawGarminTrack(List<Fix> pts) {
+        map.getOverlays().removeAll(garminOverlays);
+        garminOverlays.clear();
+        List<GeoPoint> gps = new ArrayList<>();
+        for (Fix f : pts) {
+            GeoPoint gp = new GeoPoint(f.lat, f.lon);
+            if (!gps.isEmpty() && gps.get(gps.size() - 1).equals(gp)) continue;
+            gps.add(gp);
+        }
+        if (!gps.isEmpty()) {
+            if (gps.size() > 1) {
+                Polyline pl = new Polyline(map);
+                pl.setPoints(gps);
+                pl.getOutlinePaint().setColor(GARMIN_COL);
+                pl.getOutlinePaint().setStrokeWidth(dp(3));
+                pl.setInfoWindow(null);
+                garminOverlays.add(pl);
+            }
+            Drawable dotIcon = new android.graphics.drawable.BitmapDrawable(getResources(), routeDot(GARMIN_COL));
+            for (GeoPoint gp : gps) {
+                Marker d = new Marker(map);
+                d.setPosition(gp);
+                d.setIcon(dotIcon);
+                d.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
+                d.setInfoWindow(null);
+                d.setOnMarkerClickListener((m, mv) -> true);
+                garminOverlays.add(d);
+            }
+            int insertAt = marker == null ? map.getOverlays().size() : Math.max(0, map.getOverlays().indexOf(marker));
+            map.getOverlays().addAll(insertAt, garminOverlays);
+        }
+        map.invalidate();
+    }
+
     void clearTrack() {
         map.getOverlays().removeAll(trackOverlays);
         trackOverlays.clear();
@@ -738,7 +734,7 @@ public class MainActivity extends Activity {
     void drawTrack(JSONArray lines) throws Exception {
         clearTrack();
         long cutoff = (System.currentTimeMillis() - DAY_MS) / 1000;
-        Drawable dotIcon = new android.graphics.drawable.BitmapDrawable(getResources(), routeDot());
+        Drawable dotIcon = new android.graphics.drawable.BitmapDrawable(getResources(), routeDot(APRS_COL));
         int insertAt = Math.max(0, map.getOverlays().indexOf(marker)); // below Pete's marker
         if (marker == null) insertAt = map.getOverlays().size();
         for (int i = 0; i < lines.length(); i++) {
@@ -761,7 +757,7 @@ public class MainActivity extends Activity {
             if (pts.size() > 1) {
                 Polyline pl = new Polyline(map);
                 pl.setPoints(pts);
-                pl.getOutlinePaint().setColor(ACC);
+                pl.getOutlinePaint().setColor(APRS_COL);
                 pl.getOutlinePaint().setStrokeWidth(dp(3));
                 pl.setInfoWindow(null);
                 trackOverlays.add(pl);
@@ -780,14 +776,14 @@ public class MainActivity extends Activity {
         map.invalidate();
     }
 
-    Bitmap routeDot() {
+    Bitmap routeDot(int colour) {
         int size = dp(10);
         Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(Color.WHITE);
         c.drawCircle(size / 2f, size / 2f, size / 2f, p);
-        p.setColor(ACC);
+        p.setColor(colour);
         c.drawCircle(size / 2f, size / 2f, size / 2f - dp(2), p);
         return b;
     }
@@ -926,13 +922,14 @@ public class MainActivity extends Activity {
             Fix g = null, a = null;
             String ge = null, ae = null;
             List<Fix> all = new ArrayList<>();
-            try { g = fetchGarmin(); } catch (Exception e) { ge = shortErr(e); }
+            List<Fix> gTrack = new ArrayList<>();
+            try { g = fetchGarmin(gTrack); } catch (Exception e) { ge = shortErr(e); }
             try { a = fetchAprs(all); } catch (Exception e) { ae = shortErr(e); }
             final Fix fg = g, fa = a;
             final String fge = ge, fae = ae;
             ui.post(() -> {
                 // Keep the previous fix if a source fails this time.
-                if (fg != null || fge == null) garmin = fg;
+                if (fg != null || fge == null) { garmin = fg; drawGarminTrack(gTrack); }
                 garminErr = fge;
                 if (fa != null || fae == null) { aprs = fa; aprsAll = all; }
                 aprsErr = fae;
@@ -940,7 +937,6 @@ public class MainActivity extends Activity {
                 lastRefreshMs = System.currentTimeMillis();
                 btnRefresh.setEnabled(true);
                 showResult();
-                if (currentTab == 1) loadAprsRoute(false);
                 maybeLoadTrack();
             });
         });
@@ -977,9 +973,25 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Latest timestamped point in Pete's Garmin MapShare KML feed. */
-    static Fix fetchGarmin() throws Exception {
-        String kml = httpGet(GARMIN_FEED, "application/vnd.google-earth.kml+xml, */*");
+    /** Latest Garmin fix; every point from the last 24 hours goes into track (oldest first). */
+    static Fix fetchGarmin(List<Fix> track) throws Exception {
+        java.text.SimpleDateFormat iso = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'z'", Locale.UK);
+        iso.setTimeZone(TimeZone.getTimeZone("UTC"));
+        String d1 = iso.format(new Date(System.currentTimeMillis() - DAY_MS));
+        List<Fix> day = parseGarmin(httpGet(GARMIN_FEED + "?d1=" + d1, "application/vnd.google-earth.kml+xml, */*"));
+        java.util.Collections.sort(day, (x, y) -> Long.compare(x.timeMs, y.timeMs));
+        track.addAll(day);
+        if (!day.isEmpty()) return day.get(day.size() - 1);
+        // Nothing in the last 24 hours: the plain feed still gives the latest point however old it is.
+        Fix best = null;
+        for (Fix f : parseGarmin(httpGet(GARMIN_FEED, "application/vnd.google-earth.kml+xml, */*")))
+            if (best == null || f.timeMs > best.timeMs) best = f;
+        if (best == null) throw new Exception("no points in feed");
+        return best;
+    }
+
+    static List<Fix> parseGarmin(String kml) throws Exception {
+        List<Fix> out = new ArrayList<>();
         // Garmin's feed starts with a UTF-8 byte order mark; the XML parser rejects anything before <?xml.
         int start = 0;
         while (start < kml.length() && (kml.charAt(start) == '\uFEFF' || Character.isWhitespace(kml.charAt(start)))) start++;
@@ -989,7 +1001,6 @@ public class MainActivity extends Activity {
         XmlPullParser p = f.newPullParser();
         p.setInput(new StringReader(kml));
 
-        Fix best = null;
         boolean inPlacemark = false;
         String when = null, coords = null, dataName = null, device = null, text = null, tag = null;
         for (int ev = p.getEventType(); ev != XmlPullParser.END_DOCUMENT; ev = p.next()) {
@@ -1023,7 +1034,7 @@ public class MainActivity extends Activity {
                         fx.timeMs = parseIsoUtc(when);
                         fx.label = device != null ? device : "MapShare";
                         fx.extra = text;
-                        if (best == null || fx.timeMs > best.timeMs) best = fx;
+                        out.add(fx);
                     }
                 } else if ("Data".equals(p.getName())) {
                     dataName = null;
@@ -1031,8 +1042,7 @@ public class MainActivity extends Activity {
                 tag = null;
             }
         }
-        if (best == null) throw new Exception("no points in feed");
-        return best;
+        return out;
     }
 
     static long parseIsoUtc(String s) throws Exception {
