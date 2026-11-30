@@ -18,6 +18,8 @@ android {
         versionName appVersionName
         // aprs.fi API key from the APRS_KEY repo secret (set by the workflow as FP_APRS_KEY).
         buildConfigField 'String', 'APRS_KEY', '"' + (System.getenv('FP_APRS_KEY') ?: '') + '"'
+        // Pete's home "lat,lon" from the HOME_LOCATION repo secret (kept out of the public source).
+        buildConfigField 'String', 'HOME_LOCATION', '"' + (System.getenv('FP_HOME_LOCATION') ?: '') + '"'
     }
 
     signingConfigs {
