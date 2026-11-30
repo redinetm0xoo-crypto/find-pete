@@ -1,3 +1,10 @@
+v1.8 - 30 Nov 2026
+- Tabs are now Map | Message (APRS route tab removed; the route is on the Map tab).
+- Map shows Pete's Garmin inReach track from the last 24 hours in blue (dots joined with lines).
+- APRS route from the last 24 hours is now green.
+- Pete's symbol still marks the latest position, chosen by its source.
+- Share button next to Refresh: sends the link to the Find Pete web app via WhatsApp, Messages, email etc.
+
 v1.7 - 30 Nov 2026
 - Latest position map now also shows Pete's APRS route from the last 24 hours: dots joined with lines,
   read from aprs.fi's map (updated at most every 5 minutes). Shown even when the latest position is Garmin.
