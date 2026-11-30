@@ -9,7 +9,7 @@ v2.0 - 30 Nov 2026 (Android app and web app)
   (started 30 Nov 2026 14:04; it fills in over the first 24 hours).
 - Web app: Pete's home now shows on the map (house symbol), like the Android app.
 - M0PTN-9 pickup symbol: antennas like the real truck - one on a bracket behind the rear window
-  (thick base, thin whip) and the right-hand one showing just above the roof; grey roof rail removed.
+  (thick base, thin whip) and the right-hand one showing just above the roof; grey roof rail removed; tow bar added.
 
 v1.9 - 30 Nov 2026
 - Pete's map symbol now has a coloured ring showing where the position came from:
