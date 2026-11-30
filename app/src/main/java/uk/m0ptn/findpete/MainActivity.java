@@ -2,7 +2,13 @@ package uk.m0ptn.findpete;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.location.Location;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
@@ -40,6 +46,9 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
+import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider;
+import org.osmdroid.views.overlay.mylocation.IMyLocationProvider;
+import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserFactory;
 
@@ -71,7 +80,7 @@ public class MainActivity extends Activity {
     static final String APRS_KEY = BuildConfig.APRS_KEY;
     static final String REPO = "redinetm0xoo-crypto/find-pete";
     static final String LATEST_RELEASE = "https://github.com/" + REPO + "/releases/latest";
-    static final long REFRESH_MS = 2 * 60 * 1000L;
+    static final long REFRESH_MS = 60 * 1000L; // refresh every minute
     static final long DAY_MS = 24 * 60 * 60 * 1000L;
     // MapShare "Send Message" - the same request Pete's MapShare page makes (not an official Garmin API).
     static final String MAPSHARE_PAGE = "https://share.garmin.com/PeterNewman";
@@ -79,6 +88,10 @@ public class MainActivity extends Activity {
     static final String GARMIN_DEVICE_ID = "425003"; // Pete's AssignedDeviceId on MapShare (GPSMAP 66i)
     static final String DEFAULT_FROM = "+447702012482"; // reply number pre-filled in the Message Pete box
     static final int MAX_MESSAGE = 160;              // limit shown on the MapShare form
+    static final long TWO_HOURS_MS = 2 * 60 * 60 * 1000L;
+    // Pete's home "lat,lon" - injected at build time from the HOME_LOCATION repo secret (kept out of the public source).
+    static final String HOME_LOCATION = BuildConfig.HOME_LOCATION;
+    static final int REQ_LOCATION = 42;
 
     // ---- M0XOO app colours ----
     static final int BG = 0xFF0B1220, CARD = 0xFF131C2E, HDR = 0xFF0F1A30, LINE = 0xFF24314A,
@@ -97,6 +110,8 @@ public class MainActivity extends Activity {
     MapView map;
     Marker marker;
     int markerRes;
+    MyLocationNewOverlay myLocation;
+    TextView tvDist;
     WebView aprsWeb;
     View mapPage, msgPage, infoCard;
     TextView[] tabs = new TextView[3];
@@ -148,6 +163,7 @@ public class MainActivity extends Activity {
         super.onResume();
         map.onResume();
         aprsWeb.onResume();
+        if (myLocation != null) myLocation.enableMyLocation();
         ui.removeCallbacks(autoRefresh);
         ui.removeCallbacks(tick);
         ui.post(autoRefresh);
@@ -159,6 +175,7 @@ public class MainActivity extends Activity {
         super.onPause();
         map.onPause();
         aprsWeb.onPause();
+        if (myLocation != null) myLocation.disableMyLocation();
         ui.removeCallbacks(autoRefresh);
         ui.removeCallbacks(tick);
     }
@@ -293,7 +310,7 @@ public class MainActivity extends Activity {
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         tabRow.setBackgroundColor(HDR);
-        String[] names = {"Latest position", "APRS route", "Message Pete"};
+        String[] names = {"Latest position", "APRS route", "Message"};
         for (int i = 0; i < 3; i++) {
             final int idx = i;
             LinearLayout cell = new LinearLayout(this);
@@ -344,7 +361,16 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setBuiltInZoomControls(true);
         ws.setDisplayZoomControls(false);
-        aprsWeb.setWebViewClient(new WebViewClient()); // keep aprs.fi inside the app
+        aprsWeb.setWebViewClient(new WebViewClient() { // keep aprs.fi inside the app
+            @Override public void onPageFinished(WebView view, String url) {
+                // Show just the map: close aprs.fi's right-hand panel using aprs.fi's own right_hide() function
+                // (it toggles, so only call it while the panel is visible). Retries until the page script has loaded.
+                view.evaluateJavascript("(function(){var n=0;var t=setInterval(function(){n++;"
+                        + "var p=document.getElementById('panel');"
+                        + "if(typeof right_hide==='function'&&p){if(p.style.visibility!=='hidden')right_hide();clearInterval(t);}"
+                        + "else if(n>40)clearInterval(t);},250);})();", null);
+            }
+        });
         aprsWeb.setVisibility(View.GONE);
         pages.addView(aprsWeb, new FrameLayout.LayoutParams(-1, -1));
 
@@ -367,7 +393,13 @@ public class MainActivity extends Activity {
         tvHeadline.setOnClickListener(v -> {
             if (best != null && best == garmin) open(MAPSHARE_PAGE);
         });
-        card.addView(tvHeadline);
+        LinearLayout headRow = new LinearLayout(this);
+        headRow.setGravity(Gravity.CENTER_VERTICAL);
+        headRow.addView(tvHeadline, new LinearLayout.LayoutParams(0, -2, 1f));
+        tvDist = text(17, ACC, true);
+        tvDist.setPadding(dp(10), 0, 0, 0);
+        headRow.addView(tvDist);
+        card.addView(headRow);
         tvWhen = text(14, TX, false);
         card.addView(tvWhen, lp(-1, -2, 2));
         LinearLayout r1 = new LinearLayout(this);
@@ -433,6 +465,94 @@ public class MainActivity extends Activity {
 
         setContentView(root);
         showTab(0);
+        addHomeMarker();
+        setUpMyLocation();
+    }
+
+    // ------------------------------------------------------------------ Home + phone location
+
+    void addHomeMarker() {
+        try {
+            String[] p = HOME_LOCATION.split(",");
+            if (p.length != 2) return;
+            Marker home = new Marker(map);
+            home.setPosition(new GeoPoint(Double.parseDouble(p[0].trim()), Double.parseDouble(p[1].trim())));
+            home.setIcon(getDrawable(R.drawable.marker_home));
+            home.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
+            home.setTitle("Pete's home");
+            map.getOverlays().add(0, home); // under Pete's marker
+        } catch (Exception ignored) { }
+    }
+
+    boolean hasLocationPermission() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    void setUpMyLocation() {
+        if (hasLocationPermission()) {
+            startMyLocation();
+        } else {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_LOCATION && hasLocationPermission()) startMyLocation();
+    }
+
+    /** Standard blue "you are here" dot; the map stays centred on Pete. */
+    void startMyLocation() {
+        if (myLocation != null) return;
+        GpsMyLocationProvider provider = new GpsMyLocationProvider(this);
+        myLocation = new MyLocationNewOverlay(provider, map) {
+            @Override public void onLocationChanged(Location location, IMyLocationProvider source) {
+                super.onLocationChanged(location, source);
+                ui.post(MainActivity.this::updateDistance);
+            }
+        };
+        Bitmap dot = blueDot();
+        myLocation.setDirectionArrow(dot, dot);
+        myLocation.setPersonAnchor(0.5f, 0.5f);
+        myLocation.setDirectionAnchor(0.5f, 0.5f);
+        myLocation.setDrawAccuracyEnabled(true);
+        myLocation.enableMyLocation();
+        map.getOverlays().add(myLocation);
+        map.invalidate();
+    }
+
+    Bitmap blueDot() {
+        int size = dp(20);
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0x40000000);
+        c.drawCircle(size / 2f, size / 2f + dp(1), size / 2f - dp(1), p);
+        p.setColor(Color.WHITE);
+        c.drawCircle(size / 2f, size / 2f, size / 2f - dp(1.5f), p);
+        p.setColor(0xFF1A73E8);
+        c.drawCircle(size / 2f, size / 2f, size / 2f - dp(4), p);
+        return b;
+    }
+
+    static double milesBetween(double lat1, double lon1, double lat2, double lon2) {
+        double r = 3958.8; // Earth radius in miles
+        double dLat = Math.toRadians(lat2 - lat1), dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 2 * r * Math.asin(Math.min(1, Math.sqrt(a)));
+    }
+
+    /** Orange straight-line distance from this phone to Pete's last-seen position (hidden if either is unknown). */
+    void updateDistance() {
+        if (tvDist == null) return;
+        GeoPoint me = myLocation != null ? myLocation.getMyLocation() : null;
+        if (me == null || best == null) { tvDist.setText(""); return; }
+        double mi = milesBetween(me.getLatitude(), me.getLongitude(), best.lat, best.lon);
+        tvDist.setText(mi < 10 ? String.format(Locale.UK, "%.1f mi", mi) : String.format(Locale.UK, "%d mi", Math.round(mi)));
     }
 
     View buildMessagePage() {
@@ -855,9 +975,13 @@ public class MainActivity extends Activity {
         return name + ": no position found";
     }
 
+    /** Green = within 2 h, amber = 2-24 h, red = older than 24 h or the latest check failed / nothing found. */
     int ageColour(Fix f, String err) {
-        if (f == null) return BAD;
-        return System.currentTimeMillis() - f.timeMs <= DAY_MS ? GOOD : ACC;
+        if (f == null || err != null) return BAD;
+        long age = System.currentTimeMillis() - f.timeMs;
+        if (age <= TWO_HOURS_MS) return GOOD;
+        if (age <= DAY_MS) return ACC;
+        return BAD;
     }
 
     int markerFor(Fix f) {
@@ -878,7 +1002,7 @@ public class MainActivity extends Activity {
         if (lastRefreshMs > 0) {
             setDot(dotGarmin, ageColour(garmin, garminErr));
             setDot(dotAprs, ageColour(aprs, aprsErr));
-            tvStatus.setText("Checked " + ago(lastRefreshMs) + " \u00b7 auto every 2 min");
+            tvStatus.setText("Checked " + ago(lastRefreshMs) + " \u00b7 auto every minute");
         }
         updateWarning();
 
@@ -888,6 +1012,7 @@ public class MainActivity extends Activity {
                 tvHeadline.setTextColor(TX);
                 tvWhen.setText("");
             }
+            updateDistance();
             return;
         }
         boolean isGarmin = !"APRS".equals(b.source);
@@ -906,13 +1031,14 @@ public class MainActivity extends Activity {
         GeoPoint gp = new GeoPoint(b.lat, b.lon);
         if (marker == null) {
             marker = new Marker(map);
-            marker.setAnchor(Marker.ANCHOR_CENTER, 146f / 150f); // pin tip
             map.getOverlays().add(marker);
         }
         int res = markerFor(b);
         if (res != markerRes) {
             Drawable d = getDrawable(res);
             marker.setIcon(d);
+            // pin tip: radio marker is taller (long antenna), others 146/150
+            marker.setAnchor(Marker.ANCHOR_CENTER, res == R.drawable.marker_radio ? 192f / 196f : 146f / 150f);
             markerRes = res;
         }
         marker.setPosition(gp);
@@ -924,6 +1050,7 @@ public class MainActivity extends Activity {
         }
         map.getController().animateTo(gp);
         map.invalidate();
+        updateDistance();
     }
 
     // ------------------------------------------------------------------ Update check
