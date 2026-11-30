@@ -41,11 +41,14 @@ import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 import org.osmdroid.config.Configuration;
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
+import org.osmdroid.views.overlay.Overlay;
+import org.osmdroid.views.overlay.Polyline;
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider;
 import org.osmdroid.views.overlay.mylocation.IMyLocationProvider;
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay;
@@ -92,6 +95,7 @@ public class MainActivity extends Activity {
     // Pete's home "lat,lon" - injected at build time from the HOME_LOCATION repo secret (kept out of the public source).
     static final String HOME_LOCATION = BuildConfig.HOME_LOCATION;
     static final int REQ_LOCATION = 42;
+    static final long TRACK_REFRESH_MS = 5 * 60 * 1000L; // re-read the APRS route from aprs.fi at most every 5 min
 
     // ---- M0XOO app colours ----
     static final int BG = 0xFF0B1220, CARD = 0xFF131C2E, HDR = 0xFF0F1A30, LINE = 0xFF24314A,
@@ -111,6 +115,10 @@ public class MainActivity extends Activity {
     Marker marker;
     int markerRes;
     MyLocationNewOverlay myLocation;
+    WebView trackWeb;                                // hidden aprs.fi page used only to read the APRS route
+    final List<Overlay> trackOverlays = new ArrayList<>();
+    long lastTrackLoadMs;
+    boolean trackLoading;
     TextView tvDist;
     WebView aprsWeb;
     View mapPage, msgPage, infoCard;
@@ -185,6 +193,7 @@ public class MainActivity extends Activity {
         super.onDestroy();
         pool.shutdownNow();
         aprsWeb.destroy();
+        trackWeb.destroy();
     }
 
     // ------------------------------------------------------------------ UI helpers
@@ -351,6 +360,14 @@ public class MainActivity extends Activity {
         osm.setPadding(dp(4), dp(1), dp(4), dp(1));
         osm.setOnClickListener(v -> open("https://www.openstreetmap.org/copyright"));
         mapBox.addView(osm, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END));
+        trackWeb = new WebView(this);
+        trackWeb.getSettings().setJavaScriptEnabled(true);
+        trackWeb.getSettings().setDomStorageEnabled(true);
+        trackWeb.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) { readTrack(0); }
+        });
+        trackWeb.setVisibility(View.INVISIBLE);
+        mapBox.addView(trackWeb, 0, new FrameLayout.LayoutParams(dp(360), dp(360)));
         mapPage = mapBox;
         pages.addView(mapBox, new FrameLayout.LayoutParams(-1, -1));
 
@@ -665,6 +682,116 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ------------------------------------------------------------------ APRS route on the Latest position map
+
+    /** JS run inside the hidden aprs.fi page: returns the plotted route lines with each point's time. */
+    static final String TRACK_JS = "(function(){if(typeof LM==='undefined'||typeof L==='undefined')return null;"
+            + "var ls=[];LM.eachLayer(function(l){ls.push(l);});"
+            + "var pts=[];ls.forEach(function(l){if(!(l instanceof L.Marker))return;for(var k in l){if(!l.hasOwnProperty(k))continue;var v=l[k];"
+            + "if(v&&typeof v==='object'&&typeof v.t_start==='number'&&typeof v.lat==='number'&&typeof v.lng==='number'){pts.push([v.lat,v.lng,v.t_end||v.t_start]);break;}}});"
+            + "var lines=[];ls.forEach(function(l){if(l instanceof L.Polyline&&!(l instanceof L.Polygon)){var a=l.getLatLngs();if(a.length&&a[0].lat===undefined)a=a[0];"
+            + "lines.push(a.map(function(p){var t=0;for(var i=0;i<pts.length;i++){if(Math.abs(pts[i][0]-p.lat)<1e-6&&Math.abs(pts[i][1]-p.lng)<1e-6){t=Math.max(t,pts[i][2]);}}return[p.lat,p.lng,t];}));}});"
+            + "if(!lines.length&&!pts.length)return null;return JSON.stringify(lines);})()";
+
+    /** Reloads the hidden aprs.fi page (24 h, recently heard suffixes only) at most every 5 minutes. */
+    void maybeLoadTrack() {
+        if (trackWeb == null || trackLoading) return;
+        if (System.currentTimeMillis() - lastTrackLoadMs < TRACK_REFRESH_MS) return;
+        StringBuilder calls = new StringBuilder();
+        long cutoff = System.currentTimeMillis() - DAY_MS;
+        for (Fix f : aprsAll) {
+            if (f.timeMs < cutoff) continue;
+            if (calls.length() > 0) calls.append("%2C");
+            calls.append("a%2F").append(f.label);
+        }
+        if (calls.length() == 0) { clearTrack(); return; } // nothing heard on APRS in the last 24 h
+        lastTrackLoadMs = System.currentTimeMillis();
+        trackLoading = true;
+        trackWeb.loadUrl("https://aprs.fi/?call=" + calls + "&timerange=86400&tail=86400");
+    }
+
+    /** Polls the page until aprs.fi has drawn the route (up to ~20 s), then plots it. */
+    void readTrack(int attempt) {
+        trackWeb.evaluateJavascript(TRACK_JS, result -> {
+            String json = null;
+            try {
+                Object v = new JSONTokener(result).nextValue();
+                if (v instanceof String) json = (String) v;
+            } catch (Exception ignored) { }
+            if (json == null) {
+                if (attempt < 20) ui.postDelayed(() -> readTrack(attempt + 1), 1000);
+                else trackLoading = false;
+                return;
+            }
+            trackLoading = false;
+            try { drawTrack(new JSONArray(json)); } catch (Exception ignored) { }
+        });
+    }
+
+    void clearTrack() {
+        map.getOverlays().removeAll(trackOverlays);
+        trackOverlays.clear();
+        map.invalidate();
+    }
+
+    /** Dots joined by lines for every APRS route point from the last 24 hours. */
+    void drawTrack(JSONArray lines) throws Exception {
+        clearTrack();
+        long cutoff = (System.currentTimeMillis() - DAY_MS) / 1000;
+        Drawable dotIcon = new android.graphics.drawable.BitmapDrawable(getResources(), routeDot());
+        int insertAt = Math.max(0, map.getOverlays().indexOf(marker)); // below Pete's marker
+        if (marker == null) insertAt = map.getOverlays().size();
+        for (int i = 0; i < lines.length(); i++) {
+            JSONArray line = lines.getJSONArray(i);
+            List<GeoPoint> pts = new ArrayList<>();
+            for (int j = 0; j < line.length(); j++) {
+                JSONArray p = line.getJSONArray(j);
+                long t = p.optLong(2, 0);
+                GeoPoint gp = new GeoPoint(p.getDouble(0), p.getDouble(1));
+                if (t == 0) { // the station's own symbol has no time: keep it only if it is a recent APRS fix
+                    boolean recent = false;
+                    for (Fix f : aprsAll) if (Math.abs(f.lat - gp.getLatitude()) < 1e-4 && Math.abs(f.lon - gp.getLongitude()) < 1e-4
+                            && f.timeMs / 1000 >= cutoff) recent = true;
+                    if (!recent) continue;
+                } else if (t < cutoff) continue;
+                if (!pts.isEmpty() && pts.get(pts.size() - 1).equals(gp)) continue;
+                pts.add(gp);
+            }
+            if (pts.isEmpty()) continue;
+            if (pts.size() > 1) {
+                Polyline pl = new Polyline(map);
+                pl.setPoints(pts);
+                pl.getOutlinePaint().setColor(ACC);
+                pl.getOutlinePaint().setStrokeWidth(dp(3));
+                pl.setInfoWindow(null);
+                trackOverlays.add(pl);
+            }
+            for (GeoPoint gp : pts) {
+                Marker d = new Marker(map);
+                d.setPosition(gp);
+                d.setIcon(dotIcon);
+                d.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
+                d.setInfoWindow(null);
+                d.setOnMarkerClickListener((m, mv) -> true);
+                trackOverlays.add(d);
+            }
+        }
+        map.getOverlays().addAll(insertAt, trackOverlays);
+        map.invalidate();
+    }
+
+    Bitmap routeDot() {
+        int size = dp(10);
+        Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Color.WHITE);
+        c.drawCircle(size / 2f, size / 2f, size / 2f, p);
+        p.setColor(ACC);
+        c.drawCircle(size / 2f, size / 2f, size / 2f - dp(2), p);
+        return b;
+    }
+
     // ------------------------------------------------------------------ Message Pete (Garmin MapShare)
 
     /** True when no Garmin position has been seen in the last 24 hours (or none at all). */
@@ -814,6 +941,7 @@ public class MainActivity extends Activity {
                 btnRefresh.setEnabled(true);
                 showResult();
                 if (currentTab == 1) loadAprsRoute(false);
+                maybeLoadTrack();
             });
         });
     }
