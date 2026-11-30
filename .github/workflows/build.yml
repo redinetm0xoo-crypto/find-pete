@@ -37,6 +37,7 @@ jobs:
           FP_KEY_PASS: ${{ secrets.FP_STORE_PASS }}
           FP_KEY_ALIAS: findpete
           FP_APRS_KEY: ${{ secrets.APRS_KEY }}
+          FP_HOME_LOCATION: ${{ secrets.HOME_LOCATION }}
         run: |
           test -n "$FP_KEYSTORE_B64" || { echo "Missing FP_KEYSTORE_B64 secret"; exit 1; }
           echo "$FP_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/findpete.jks"
