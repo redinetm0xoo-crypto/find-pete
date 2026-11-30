@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Find Pete map marker (generated from the approved design SVG) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="34dp" android:height="34dp"
+  android:viewportWidth="96" android:viewportHeight="96">
+  <path android:pathData="M4,48a44,44 0 1 0 88,0a44,44 0 1 0 -88,0z" android:fillColor="#ffffff" android:strokeColor="#f5a524" android:strokeWidth="3"/>
+  <path android:pathData="M24,74a26,3.5 0 1 0 52,0a26,3.5 0 1 0 -52,0z" android:fillColor="#e3e6ea"/>
+  <path android:pathData="M61,22h5a1,1 0 0 1 1,1v14a1,1 0 0 1 -1,1h-5a1,1 0 0 1 -1,-1v-14a1,1 0 0 1 1,-1z" android:fillColor="#7a3b26"/>
+  <path android:pathData="M60,20h7a1,1 0 0 1 1,1v2a1,1 0 0 1 -1,1h-7a1,1 0 0 1 -1,-1v-2a1,1 0 0 1 1,-1z" android:fillColor="#5e2c1c"/>
+  <path android:pathData="M18 46 L48 20 L78 46 Z" android:fillColor="#b5462e"/>
+  <path android:pathData="M48 20 L78 46 L72 46 L48 26 Z" android:fillColor="#8e3522"/>
+  <path android:pathData="M27,44h42a2,2 0 0 1 2,2v26a2,2 0 0 1 -2,2h-42a2,2 0 0 1 -2,-2v-26a2,2 0 0 1 2,-2z" android:fillColor="#f3e6cf"/>
+  <path android:pathData="M57,44h14v30h-14z" android:fillColor="#e0cfb2"/>
+  <path android:pathData="M43.5,54h9a1.5,1.5 0 0 1 1.5,1.5v17a1.5,1.5 0 0 1 -1.5,1.5h-9a1.5,1.5 0 0 1 -1.5,-1.5v-17a1.5,1.5 0 0 1 1.5,-1.5z" android:fillColor="#1565c0"/>
+  <path android:pathData="M49.8,64a1.2,1.2 0 1 0 2.4,0a1.2,1.2 0 1 0 -2.4,0z" android:fillColor="#f5a524"/>
+  <path android:pathData="M31,51h7a1,1 0 0 1 1,1v7a1,1 0 0 1 -1,1h-7a1,1 0 0 1 -1,-1v-7a1,1 0 0 1 1,-1z" android:fillColor="#8fc3e8"/>
+  <path android:pathData="M59,51h7a1,1 0 0 1 1,1v7a1,1 0 0 1 -1,1h-7a1,1 0 0 1 -1,-1v-7a1,1 0 0 1 1,-1z" android:fillColor="#79aed4"/>
+  <path android:pathData="M34.5 51 V60 M30 55.5 H39 M62.5 51 V60 M58 55.5 H67" android:strokeColor="#ffffff" android:strokeWidth="1"/>
+  <path android:pathData="M16 47 L48 18 L80 47" android:strokeColor="#6e2717" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+</vector>
