@@ -1,3 +1,7 @@
+v1.4 - 30 Nov 2026
+- "Message Pete": the reply number box is pre-filled with +447702012482 every time.
+  Delete it or type another number (or an email) before sending if you want replies to go elsewhere.
+
 v1.3 - 30 Nov 2026
 - New "Message Pete" button: type a message (up to 160 characters) and it is sent by satellite to
   Pete's Garmin inReach, the same way as the Message button on his MapShare page.
