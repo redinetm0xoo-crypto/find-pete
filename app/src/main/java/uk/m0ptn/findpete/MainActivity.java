@@ -3,29 +3,32 @@ package uk.m0ptn.findpete;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.text.Editable;
-import android.text.InputType;
-import android.text.TextWatcher;
-import android.widget.EditText;
-import android.widget.Toast;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextWatcher;
 import android.text.style.UnderlineSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -41,14 +44,14 @@ import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserFactory;
 
 import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.StringReader;
 import java.net.CookieHandler;
 import java.net.CookieManager;
-import java.net.URLEncoder;
-import java.io.InputStream;
-import java.io.StringReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -67,13 +70,20 @@ public class MainActivity extends Activity {
     // Pete's aprs.fi API key is injected at build time from the APRS_KEY repo secret (kept out of the public source).
     static final String APRS_KEY = BuildConfig.APRS_KEY;
     static final String REPO = "redinetm0xoo-crypto/find-pete";
+    static final String LATEST_RELEASE = "https://github.com/" + REPO + "/releases/latest";
     static final long REFRESH_MS = 2 * 60 * 1000L;
+    static final long DAY_MS = 24 * 60 * 60 * 1000L;
     // MapShare "Send Message" - the same request Pete's MapShare page makes (not an official Garmin API).
     static final String MAPSHARE_PAGE = "https://share.garmin.com/PeterNewman";
     static final String MAPSHARE_SEND = MAPSHARE_PAGE + "/Map/SendMessageToDevices";
     static final String GARMIN_DEVICE_ID = "425003"; // Pete's AssignedDeviceId on MapShare (GPSMAP 66i)
     static final String DEFAULT_FROM = "+447702012482"; // reply number pre-filled in the Message Pete box
     static final int MAX_MESSAGE = 160;              // limit shown on the MapShare form
+
+    // ---- M0XOO app colours ----
+    static final int BG = 0xFF0B1220, CARD = 0xFF131C2E, HDR = 0xFF0F1A30, LINE = 0xFF24314A,
+            TX = 0xFFE6EDF7, MUT = 0xFF93A3BD, ACC = 0xFFF5A524, ACC_DARK = 0xFF1A1206,
+            GOOD = 0xFF22C55E, BAD = 0xFFEF4444, BTN2 = 0xFF24314A;
 
     /** One position fix from one source. */
     static class Fix {
@@ -86,18 +96,23 @@ public class MainActivity extends Activity {
 
     MapView map;
     Marker marker;
+    int markerRes;
     WebView aprsWeb;
-    TextView tabLatest, tabRoute;
-    boolean showingRoute;
+    View mapPage, msgPage, infoCard;
+    TextView[] tabs = new TextView[3];
+    View[] tabBars = new View[3];
+    int currentTab;
     String aprsWebUrl;                       // URL currently loaded in the aprs.fi view
     List<Fix> aprsAll = new ArrayList<>();   // latest fix of every APRS suffix found
-    TextView tvHeadline, tvWhen, tvSources, tvUpdate, tvStatus;
-    Button btnRefresh;
+    TextView tvHeadline, tvWhen, tvGarminRow, tvAprsRow, tvUpdate, tvStatus, tvWarn, tvMsgResult, tvLeft;
+    View dotGarmin, dotAprs;
+    EditText etFrom, etMsg;
+    Button btnRefresh, btnSend;
     final Handler ui = new Handler(Looper.getMainLooper());
     final ExecutorService pool = Executors.newFixedThreadPool(3);
-    Fix garmin, aprs;
+    Fix garmin, aprs, best;
     String garminErr, aprsErr;
-    boolean loading, centredOnce;
+    boolean loading, centredOnce, sending;
     long lastRefreshMs;
 
     final Runnable autoRefresh = new Runnable() {
@@ -120,6 +135,10 @@ public class MainActivity extends Activity {
         Configuration.getInstance().setUserAgentValue("FindPete/" + BuildConfig.VERSION_NAME + " (" + getPackageName() + ")");
         Configuration.getInstance().setOsmdroidBasePath(getCacheDir());
         Configuration.getInstance().setOsmdroidTileCache(new java.io.File(getCacheDir(), "tiles"));
+        try {
+            getWindow().setStatusBarColor(HDR);
+            getWindow().setNavigationBarColor(HDR);
+        } catch (Exception ignored) { }
         buildUi();
         checkForUpdate();
     }
@@ -151,7 +170,7 @@ public class MainActivity extends Activity {
         aprsWeb.destroy();
     }
 
-    // ------------------------------------------------------------------ UI
+    // ------------------------------------------------------------------ UI helpers
 
     int dp(float v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
@@ -165,39 +184,142 @@ public class MainActivity extends Activity {
         return t;
     }
 
+    GradientDrawable rounded(int fill, float radiusDp, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(radiusDp));
+        if (stroke != 0) g.setStroke(Math.max(1, dp(1)), stroke);
+        return g;
+    }
+
+    Button button(String label, boolean primary) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        b.setTextColor(primary ? ACC_DARK : TX);
+        b.setBackground(rounded(primary ? ACC : BTN2, 10, 0));
+        b.setStateListAnimator(null);
+        b.setPadding(dp(16), dp(10), dp(16), dp(10));
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        return b;
+    }
+
+    EditText field(String hint, boolean multi) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setTextColor(TX);
+        e.setHintTextColor(MUT);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        e.setBackground(rounded(BG, 10, LINE));
+        e.setPadding(dp(12), dp(10), dp(12), dp(10));
+        if (multi) {
+            e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            e.setMinLines(4);
+            e.setGravity(Gravity.TOP | Gravity.START);
+        } else {
+            e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            e.setSingleLine(true);
+        }
+        return e;
+    }
+
+    View dot() {
+        View v = new View(this);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(MUT);
+        v.setBackground(g);
+        return v;
+    }
+
+    void setDot(View v, int color) { ((GradientDrawable) v.getBackground()).setColor(color); }
+
+    LinearLayout.LayoutParams lp(int w, int h, int topDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
+        p.topMargin = dp(topDp);
+        return p;
+    }
+
+    // ------------------------------------------------------------------ UI
+
     void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(HDR);
         root.setFitsSystemWindows(true);
 
-        // Title bar
-        TextView title = text(20, Color.WHITE, true);
+        // Header: icon + "Find Pete" + amber callsign
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setBackgroundColor(HDR);
+        header.setPadding(dp(14), dp(10), dp(14), dp(10));
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(getDrawable(R.mipmap.ic_launcher));
+        icon.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(10));
+            }
+        });
+        icon.setClipToOutline(true);
+        header.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(12), 0, 0, 0);
+        TextView title = text(19, TX, true);
         title.setText("Find Pete");
-        title.setBackgroundColor(0xFF1565C0);
-        title.setPadding(dp(16), dp(12), dp(16), dp(12));
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        TextView sub = text(12, ACC, true);
+        sub.setText(CALLSIGN + "  ·  GARMIN + APRS");
+        sub.setLetterSpacing(0.06f);
+        titles.addView(title);
+        titles.addView(sub);
+        header.addView(titles);
+        root.addView(header, new LinearLayout.LayoutParams(-1, -2));
+        View hline = new View(this);
+        hline.setBackgroundColor(LINE);
+        root.addView(hline, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
 
         // Update banner (hidden until a newer release is found)
-        tvUpdate = text(14, Color.BLACK, true);
-        tvUpdate.setBackgroundColor(0xFFFFE082);
+        tvUpdate = text(14, ACC_DARK, true);
+        tvUpdate.setBackgroundColor(ACC);
         tvUpdate.setPadding(dp(16), dp(10), dp(16), dp(10));
         tvUpdate.setVisibility(View.GONE);
         root.addView(tvUpdate, new LinearLayout.LayoutParams(-1, -2));
 
-        // Tabs: our own "latest position" map, or aprs.fi's live map with the APRS route
-        LinearLayout tabs = new LinearLayout(this);
-        tabs.setOrientation(LinearLayout.HORIZONTAL);
-        tabs.setBackgroundColor(0xFF0D47A1);
-        tabLatest = tab("Latest position");
-        tabRoute = tab("APRS route");
-        tabLatest.setOnClickListener(v -> showRoute(false));
-        tabRoute.setOnClickListener(v -> showRoute(true));
-        tabs.addView(tabLatest, new LinearLayout.LayoutParams(0, -2, 1f));
-        tabs.addView(tabRoute, new LinearLayout.LayoutParams(0, -2, 1f));
-        root.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
+        // Tabs with amber underline on the selected one
+        LinearLayout tabRow = new LinearLayout(this);
+        tabRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabRow.setBackgroundColor(HDR);
+        String[] names = {"Latest position", "APRS route", "Message Pete"};
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            TextView t = text(14, MUT, true);
+            t.setText(names[i]);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(dp(4), dp(12), dp(4), dp(10));
+            View bar = new View(this);
+            cell.addView(t, new LinearLayout.LayoutParams(-1, -2));
+            cell.addView(bar, new LinearLayout.LayoutParams(-1, dp(3)));
+            cell.setOnClickListener(v -> showTab(idx));
+            tabs[i] = t;
+            tabBars[i] = bar;
+            tabRow.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        root.addView(tabRow, new LinearLayout.LayoutParams(-1, -2));
+        View tline = new View(this);
+        tline.setBackgroundColor(LINE);
+        root.addView(tline, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
 
-        // Map with OSM attribution overlay
+        // Page area
+        FrameLayout pages = new FrameLayout(this);
+        pages.setBackgroundColor(BG);
+
+        // 1. Latest position: map with OSM attribution
         FrameLayout mapBox = new FrameLayout(this);
         map = new MapView(this);
         map.setTileSource(TileSourceFactory.MAPNIK);
@@ -211,10 +333,11 @@ public class MainActivity extends Activity {
         osm.setBackgroundColor(0xCCFFFFFF);
         osm.setPadding(dp(4), dp(1), dp(4), dp(1));
         osm.setOnClickListener(v -> open("https://www.openstreetmap.org/copyright"));
-        FrameLayout.LayoutParams olp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        mapBox.addView(osm, olp);
+        mapBox.addView(osm, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END));
+        mapPage = mapBox;
+        pages.addView(mapBox, new FrameLayout.LayoutParams(-1, -1));
 
-        // aprs.fi live map (hidden until the "APRS route" tab is chosen)
+        // 2. APRS route: aprs.fi live map
         aprsWeb = new WebView(this);
         WebSettings ws = aprsWeb.getSettings();
         ws.setJavaScriptEnabled(true);
@@ -223,92 +346,173 @@ public class MainActivity extends Activity {
         ws.setDisplayZoomControls(false);
         aprsWeb.setWebViewClient(new WebViewClient()); // keep aprs.fi inside the app
         aprsWeb.setVisibility(View.GONE);
-        mapBox.addView(aprsWeb, new FrameLayout.LayoutParams(-1, -1));
-        root.addView(mapBox, new LinearLayout.LayoutParams(-1, 0, 1f));
-        setTabColours();
+        pages.addView(aprsWeb, new FrameLayout.LayoutParams(-1, -1));
 
-        // Info panel
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(10), dp(16), dp(6));
+        // 3. Message Pete
+        msgPage = buildMessagePage();
+        msgPage.setVisibility(View.GONE);
+        pages.addView(msgPage, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(pages, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        tvHeadline = text(18, 0xFF0D47A1, true);
+        // Info card (latest position + both sources)
+        LinearLayout infoWrap = new LinearLayout(this);
+        infoWrap.setBackgroundColor(BG);
+        infoWrap.setPadding(dp(10), dp(8), dp(10), dp(8));
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(CARD, 12, LINE));
+        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+        tvHeadline = text(17, TX, true);
         tvHeadline.setText("Looking for Pete…");
-        panel.addView(tvHeadline);
-
-        tvWhen = text(15, Color.BLACK, false);
-        panel.addView(tvWhen);
-
-        tvSources = text(13, 0xFF444444, false);
-        tvSources.setPadding(0, dp(6), 0, 0);
-        panel.addView(tvSources);
-
+        tvHeadline.setOnClickListener(v -> {
+            if (best != null && best == garmin) open(MAPSHARE_PAGE);
+        });
+        card.addView(tvHeadline);
+        tvWhen = text(14, TX, false);
+        card.addView(tvWhen, lp(-1, -2, 2));
+        LinearLayout r1 = new LinearLayout(this);
+        r1.setGravity(Gravity.CENTER_VERTICAL);
+        dotGarmin = dot();
+        tvGarminRow = text(13, MUT, false);
+        r1.addView(dotGarmin, new LinearLayout.LayoutParams(dp(9), dp(9)));
+        r1.addView(tvGarminRow, new LinearLayout.LayoutParams(0, -2, 1f));
+        tvGarminRow.setPadding(dp(8), 0, 0, 0);
+        card.addView(r1, lp(-1, -2, 8));
+        LinearLayout r2 = new LinearLayout(this);
+        r2.setGravity(Gravity.CENTER_VERTICAL);
+        dotAprs = dot();
+        tvAprsRow = text(13, MUT, false);
+        r2.addView(dotAprs, new LinearLayout.LayoutParams(dp(9), dp(9)));
+        r2.addView(tvAprsRow, new LinearLayout.LayoutParams(0, -2, 1f));
+        tvAprsRow.setPadding(dp(8), 0, 0, 0);
+        card.addView(r2, lp(-1, -2, 4));
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(6), 0, 0);
-        btnRefresh = new Button(this);
-        btnRefresh.setText("Refresh");
-        btnRefresh.setAllCaps(false);
+        btnRefresh = button("Refresh", false);
         btnRefresh.setOnClickListener(v -> refresh());
         row.addView(btnRefresh);
-        Button btnMsg = new Button(this);
-        btnMsg.setText("Message Pete");
-        btnMsg.setAllCaps(false);
-        btnMsg.setOnClickListener(v -> showMessageBox());
-        row.addView(btnMsg);
-        tvStatus = text(12, 0xFF777777, false);
+        tvStatus = text(12, MUT, false);
         tvStatus.setPadding(dp(12), 0, 0, 0);
         row.addView(tvStatus, new LinearLayout.LayoutParams(0, -2, 1f));
-        panel.addView(row);
-        root.addView(panel, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(row, lp(-1, -2, 10));
+        infoWrap.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        infoCard = infoWrap;
+        root.addView(infoWrap, new LinearLayout.LayoutParams(-1, -2));
 
-        // Footer: "Built by M0PTN  |  v1.0"
+        // Footer: "Built by M0PTN  |  v1.x  |  Update"
         LinearLayout foot = new LinearLayout(this);
         foot.setOrientation(LinearLayout.HORIZONTAL);
         foot.setGravity(Gravity.CENTER);
-        foot.setBackgroundColor(0xFFF1F1F1);
-        foot.setPadding(0, dp(8), 0, dp(8));
-        TextView built = text(13, 0xFF555555, false);
+        foot.setBackgroundColor(HDR);
+        foot.setPadding(0, dp(9), 0, dp(9));
+        TextView built = text(13, MUT, false);
         built.setText("Built by ");
-        TextView call = text(13, 0xFF1565C0, true);
+        TextView call = text(13, ACC, true);
         call.setText(underline(CALLSIGN));
         call.setOnClickListener(v -> open("https://www.qrz.com/db/" + CALLSIGN));
-        TextView sep = text(13, 0xFF555555, false);
-        sep.setText("  |  ");
-        TextView ver = text(13, 0xFF1565C0, true);
+        TextView sep = text(13, MUT, false);
+        sep.setText("   |   ");
+        TextView ver = text(13, ACC, true);
         ver.setText(underline("v" + BuildConfig.VERSION_NAME));
         ver.setOnClickListener(v -> showHistory());
+        TextView sep2 = text(13, MUT, false);
+        sep2.setText("   |   ");
+        TextView upd = text(13, ACC, true);
+        upd.setText(underline("Update"));
+        upd.setOnClickListener(v -> open(LATEST_RELEASE));
         foot.addView(built);
         foot.addView(call);
         foot.addView(sep);
         foot.addView(ver);
+        foot.addView(sep2);
+        foot.addView(upd);
+        View fline = new View(this);
+        fline.setBackgroundColor(LINE);
+        root.addView(fline, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
         root.addView(foot, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(root);
+        showTab(0);
     }
 
-    TextView tab(String label) {
-        TextView t = text(15, Color.WHITE, true);
-        t.setText(label);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(8), dp(10), dp(8), dp(10));
-        return t;
+    View buildMessagePage() {
+        ScrollView sv = new ScrollView(this);
+        sv.setBackgroundColor(BG);
+        sv.setFillViewport(true);
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(dp(12), dp(12), dp(12), dp(12));
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(rounded(CARD, 12, LINE));
+        card.setPadding(dp(16), dp(14), dp(16), dp(16));
+
+        TextView h = text(18, TX, true);
+        h.setText("Message Pete");
+        card.addView(h);
+        TextView info = text(13, MUT, false);
+        info.setText("Sent by satellite to Pete's Garmin inReach (GPSMAP 66i). It arrives when the device next checks for messages.");
+        card.addView(info, lp(-1, -2, 4));
+
+        TextView l1 = text(13, TX, true);
+        l1.setText("Your mobile or email (for Pete's reply)");
+        card.addView(l1, lp(-1, -2, 14));
+        etFrom = field("+44… or name@example.com", false);
+        etFrom.setText(DEFAULT_FROM); // pre-filled every time; delete or change it before sending
+        card.addView(etFrom, lp(-1, -2, 6));
+        TextView hintFrom = text(12, MUT, false);
+        hintFrom.setText("Mobile numbers need + and the country code.");
+        card.addView(hintFrom, lp(-1, -2, 4));
+
+        TextView l2 = text(13, TX, true);
+        l2.setText("Message");
+        card.addView(l2, lp(-1, -2, 14));
+        etMsg = field("Type your message", true);
+        etMsg.setFilters(new android.text.InputFilter[]{ new android.text.InputFilter.LengthFilter(MAX_MESSAGE) });
+        card.addView(etMsg, lp(-1, -2, 6));
+        tvLeft = text(12, MUT, false);
+        tvLeft.setGravity(Gravity.END);
+        tvLeft.setText(MAX_MESSAGE + " characters remaining");
+        card.addView(tvLeft, lp(-1, -2, 4));
+        etMsg.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void afterTextChanged(Editable e) {
+                int left = MAX_MESSAGE - e.length();
+                tvLeft.setText(left + " characters remaining");
+                tvLeft.setTextColor(left <= 10 ? ACC : MUT);
+            }
+        });
+
+        tvWarn = text(14, BAD, true);
+        tvWarn.setText("Pete's Garmin inReach hasn't logged a location in the last 24 hours, so it's quite unlikely it is in use at the moment.");
+        tvWarn.setVisibility(View.GONE);
+        card.addView(tvWarn, lp(-1, -2, 12));
+
+        btnSend = button("Send to Pete's inReach", true);
+        btnSend.setOnClickListener(v -> sendFromTab());
+        card.addView(btnSend, lp(-1, -2, 14));
+        tvMsgResult = text(14, GOOD, true);
+        tvMsgResult.setVisibility(View.GONE);
+        card.addView(tvMsgResult, lp(-1, -2, 10));
+
+        wrap.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        sv.addView(wrap, new FrameLayout.LayoutParams(-1, -2));
+        return sv;
     }
 
-    void setTabColours() {
-        tabLatest.setBackgroundColor(showingRoute ? 0xFF0D47A1 : 0xFF1E88E5);
-        tabRoute.setBackgroundColor(showingRoute ? 0xFF1E88E5 : 0xFF0D47A1);
-        tabLatest.setTextColor(showingRoute ? 0xFFB0C4E8 : Color.WHITE);
-        tabRoute.setTextColor(showingRoute ? Color.WHITE : 0xFFB0C4E8);
-    }
-
-    void showRoute(boolean route) {
-        showingRoute = route;
-        setTabColours();
-        map.setVisibility(route ? View.GONE : View.VISIBLE);
-        aprsWeb.setVisibility(route ? View.VISIBLE : View.GONE);
-        if (route) loadAprsRoute(false);
+    void showTab(int idx) {
+        currentTab = idx;
+        for (int i = 0; i < 3; i++) {
+            tabs[i].setTextColor(i == idx ? TX : MUT);
+            tabBars[i].setBackgroundColor(i == idx ? ACC : 0x00000000);
+        }
+        mapPage.setVisibility(idx == 0 ? View.VISIBLE : View.GONE);
+        aprsWeb.setVisibility(idx == 1 ? View.VISIBLE : View.GONE);
+        msgPage.setVisibility(idx == 2 ? View.VISIBLE : View.GONE);
+        infoCard.setVisibility(idx == 2 ? View.GONE : View.VISIBLE);
+        if (idx == 1) loadAprsRoute(false);
+        if (idx == 2) updateWarning();
     }
 
     static final long[] APRS_RANGES = {86400, 172800, 259200, 345600, 432000, 518400, 604800}; // aprs.fi's own choices
@@ -343,78 +547,50 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ Message Pete (Garmin MapShare)
 
-    void showMessageBox() {
-        SharedPreferences prefs = getSharedPreferences("findpete", MODE_PRIVATE);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(8), dp(20), 0);
+    /** True when no Garmin position has been seen in the last 24 hours (or none at all). */
+    boolean garminStale() {
+        return garmin == null || System.currentTimeMillis() - garmin.timeMs > DAY_MS;
+    }
 
-        TextView info = text(13, 0xFF555555, false);
-        info.setText("Sent by satellite to Pete's Garmin inReach. Put your email or mobile (full number starting + and country code, e.g. +447700900123) so Pete can reply.");
-        box.addView(info);
+    void updateWarning() {
+        if (tvWarn == null) return;
+        // Only warn once the Garmin feed has actually been checked.
+        tvWarn.setVisibility(lastRefreshMs > 0 && garminStale() ? View.VISIBLE : View.GONE);
+    }
 
-        EditText from = new EditText(this);
-        from.setHint("Your email or mobile");
-        from.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        from.setSingleLine(true);
-        from.setText(DEFAULT_FROM); // pre-filled every time; delete or change it before sending
-        box.addView(from);
-
-        EditText msg = new EditText(this);
-        msg.setHint("Your message");
-        msg.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        msg.setMinLines(3);
-        msg.setGravity(Gravity.TOP | Gravity.START);
-        msg.setFilters(new android.text.InputFilter[]{ new android.text.InputFilter.LengthFilter(MAX_MESSAGE) });
-        box.addView(msg);
-
-        TextView left = text(12, 0xFF777777, false);
-        left.setGravity(Gravity.END);
-        left.setText(MAX_MESSAGE + " characters remaining");
-        box.addView(left);
-        msg.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
-            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
-            @Override public void afterTextChanged(Editable e) { left.setText((MAX_MESSAGE - e.length()) + " characters remaining"); }
-        });
-
-        AlertDialog dlg = new AlertDialog.Builder(this)
-                .setTitle("Message Pete")
-                .setView(box)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Send", null)
-                .create();
-        dlg.setOnShowListener(d -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String f = from.getText().toString().trim();
-            String m = msg.getText().toString().trim();
-            if (m.isEmpty()) { msg.setError("Type a message"); return; }
-            if (!f.isEmpty() && !(f.contains("@") || f.matches("\\+[0-9 ]{8,}"))) {
-                from.setError("Email, or mobile starting + and country code");
-                return;
-            }
-            prefs.edit().putString("from", f).apply();
-            Button send = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
-            send.setEnabled(false);
-            send.setText("Sending…");
-            pool.execute(() -> {
-                String err = null;
-                try { sendGarminMessage(f, m); } catch (Exception e) { err = shortErr(e); }
-                final String fe = err;
-                ui.post(() -> {
-                    if (fe == null) {
-                        Toast.makeText(this, "Message sent to Pete's inReach", Toast.LENGTH_LONG).show();
-                        dlg.dismiss();
-                    } else {
-                        send.setEnabled(true);
-                        send.setText("Send");
-                        new AlertDialog.Builder(this).setTitle("Not sent")
-                                .setMessage("Garmin didn't accept the message: " + fe)
-                                .setPositiveButton("OK", null).show();
-                    }
-                });
+    void sendFromTab() {
+        if (sending) return;
+        String f = etFrom.getText().toString().trim();
+        String m = etMsg.getText().toString().trim();
+        if (m.isEmpty()) { etMsg.setError("Type a message"); return; }
+        if (!f.isEmpty() && !(f.contains("@") || f.matches("\\+[0-9 ]{8,}"))) {
+            etFrom.setError("Mobile starting + and country code, or an email");
+            return;
+        }
+        sending = true;
+        btnSend.setEnabled(false);
+        btnSend.setText("Sending…");
+        tvMsgResult.setVisibility(View.GONE);
+        pool.execute(() -> {
+            String err = null;
+            try { sendGarminMessage(f, m); } catch (Exception e) { err = shortErr(e); }
+            final String fe = err;
+            ui.post(() -> {
+                sending = false;
+                btnSend.setEnabled(true);
+                btnSend.setText("Send to Pete's inReach");
+                tvMsgResult.setVisibility(View.VISIBLE);
+                if (fe == null) {
+                    tvMsgResult.setTextColor(GOOD);
+                    tvMsgResult.setText("✓ Sent at " + new SimpleDateFormat("HH:mm", Locale.UK).format(new Date())
+                            + ". Pete gets it when his inReach next checks for messages.");
+                    etMsg.setText("");
+                } else {
+                    tvMsgResult.setTextColor(BAD);
+                    tvMsgResult.setText("Not sent – Garmin didn't accept the message: " + fe);
+                }
             });
-        }));
-        dlg.show();
+        });
     }
 
     /** Same request as the "Send Message" form on Pete's MapShare page. Throws if Garmin reports a problem. */
@@ -480,12 +656,12 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             body = "Version history unavailable.";
         }
-        TextView t = text(14, Color.BLACK, false);
+        TextView t = text(14, TX, false);
         t.setText(body);
         t.setPadding(dp(20), dp(12), dp(20), dp(12));
         ScrollView sv = new ScrollView(this);
         sv.addView(t);
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Version History")
                 .setView(sv)
                 .setPositiveButton("Back", null)
@@ -517,7 +693,7 @@ public class MainActivity extends Activity {
                 lastRefreshMs = System.currentTimeMillis();
                 btnRefresh.setEnabled(true);
                 showResult();
-                if (showingRoute) loadAprsRoute(false);
+                if (currentTab == 1) loadAprsRoute(false);
             });
         });
     }
@@ -679,36 +855,69 @@ public class MainActivity extends Activity {
         return name + ": no position found";
     }
 
+    int ageColour(Fix f, String err) {
+        if (f == null) return BAD;
+        return System.currentTimeMillis() - f.timeMs <= DAY_MS ? GOOD : ACC;
+    }
+
+    int markerFor(Fix f) {
+        if (!"APRS".equals(f.source)) return R.drawable.marker_gps;   // Garmin inReach GPSMAP 66i
+        if (f.label.endsWith("-7")) return R.drawable.marker_radio;    // AnyTone handheld
+        if (f.label.endsWith("-9")) return R.drawable.marker_truck;    // Pete's black pickup
+        return R.drawable.marker_pin;
+    }
+
     void showResult() {
-        if (tvSources == null) return;
-        Fix best = garmin;
-        if (aprs != null && (best == null || aprs.timeMs > best.timeMs)) best = aprs;
+        if (tvGarminRow == null) return;
+        Fix b = garmin;
+        if (aprs != null && (b == null || aprs.timeMs > b.timeMs)) b = aprs;
+        best = b;
 
-        tvSources.setText(describe("Garmin", garmin, garminErr) + "\n"
-                + describe("APRS (" + CALLSIGN + ", -1…-15)", aprs, aprsErr));
-        if (lastRefreshMs > 0) tvStatus.setText("Checked " + ago(lastRefreshMs) + " · auto every 2 min");
+        tvGarminRow.setText(describe("Garmin", garmin, garminErr));
+        tvAprsRow.setText(describe("APRS (" + CALLSIGN + ", -1\u2026-15)", aprs, aprsErr));
+        if (lastRefreshMs > 0) {
+            setDot(dotGarmin, ageColour(garmin, garminErr));
+            setDot(dotAprs, ageColour(aprs, aprsErr));
+            tvStatus.setText("Checked " + ago(lastRefreshMs) + " \u00b7 auto every 2 min");
+        }
+        updateWarning();
 
-        if (best == null) {
+        if (b == null) {
             if (lastRefreshMs > 0) {
                 tvHeadline.setText("No location found");
+                tvHeadline.setTextColor(TX);
                 tvWhen.setText("");
             }
             return;
         }
-        String who = "APRS".equals(best.source) ? "APRS " + best.label : best.source;
-        tvHeadline.setText("Last seen via " + who);
-        tvWhen.setText(fmtTime(best.timeMs) + "  ·  " + ago(best.timeMs)
-                + String.format(Locale.UK, "\n%.5f, %.5f", best.lat, best.lon));
+        boolean isGarmin = !"APRS".equals(b.source);
+        String who = isGarmin ? b.source : "APRS " + b.label;
+        if (isGarmin) {
+            // Tappable: opens Pete's full MapShare page
+            tvHeadline.setText(underline("Last seen via " + who + " \u2197"));
+            tvHeadline.setTextColor(ACC);
+        } else {
+            tvHeadline.setText("Last seen via " + who);
+            tvHeadline.setTextColor(TX);
+        }
+        tvWhen.setText(fmtTime(b.timeMs) + "  \u00b7  " + ago(b.timeMs)
+                + String.format(Locale.UK, "\n%.5f, %.5f", b.lat, b.lon));
 
-        GeoPoint gp = new GeoPoint(best.lat, best.lon);
+        GeoPoint gp = new GeoPoint(b.lat, b.lon);
         if (marker == null) {
             marker = new Marker(map);
-            marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM);
+            marker.setAnchor(Marker.ANCHOR_CENTER, 146f / 150f); // pin tip
             map.getOverlays().add(marker);
         }
+        int res = markerFor(b);
+        if (res != markerRes) {
+            Drawable d = getDrawable(res);
+            marker.setIcon(d);
+            markerRes = res;
+        }
         marker.setPosition(gp);
-        marker.setTitle("Pete – " + who);
-        marker.setSnippet(fmtTime(best.timeMs) + (best.extra != null ? "<br>" + best.extra : ""));
+        marker.setTitle("Pete \u2013 " + who);
+        marker.setSnippet(fmtTime(b.timeMs) + (b.extra != null ? "<br>" + b.extra : ""));
         if (!centredOnce) {
             map.getController().setZoom(14.0);
             centredOnce = true;
