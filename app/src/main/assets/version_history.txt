@@ -1,3 +1,11 @@
+v2.3 - 1 Dec 2026 (Android app; web app version number only)
+- Updates now install inside the app, like the M0XOO app and Warehouse Scanner. Tap "Update" at the bottom
+  (or the yellow "Update available" bar that appears when the app opens):
+    - Up to date: says "You're up to date".
+    - Newer version: "Version x.y is available" with Update / What's new / Later.
+    - Update downloads the new version and Android asks you to confirm the install. Settings are kept.
+- The first time, Android asks you to allow "Install unknown apps" for Find Pete (one-off).
+
 v2.2 - 30 Nov 2026 (Android app and web app)
 - Tap any blue (Garmin) or green (APRS) dot on the map to see a small box with when Pete was there
   (date, time and how long ago), like tapping Pete's symbol.
