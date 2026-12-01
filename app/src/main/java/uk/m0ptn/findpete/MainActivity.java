@@ -4,7 +4,11 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.Manifest;
 import android.content.Intent;
+import android.app.PendingIntent;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.provider.Settings;
+import android.widget.Toast;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -56,6 +60,9 @@ import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserFactory;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.StringReader;
@@ -167,7 +174,13 @@ public class MainActivity extends Activity {
             getWindow().setNavigationBarColor(HDR);
         } catch (Exception ignored) { }
         buildUi();
-        checkForUpdate();
+        checkForUpdate(false);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (ACTION_INSTALL.equals(intent.getAction())) onInstallStatus(intent);
     }
 
     @Override
@@ -469,7 +482,7 @@ public class MainActivity extends Activity {
         sep2.setText("   |   ");
         TextView upd = text(13, ACC, true);
         upd.setText(underline("Update"));
-        upd.setOnClickListener(v -> open(LATEST_RELEASE));
+        upd.setOnClickListener(v -> checkForUpdate(true)); // checks GitHub, then downloads and installs inside the app
         foot.addView(built);
         foot.addView(call);
         foot.addView(sep);
@@ -1258,29 +1271,184 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ Update check
 
-    void checkForUpdate() {
+    static final String ACTION_INSTALL = "uk.m0ptn.findpete.INSTALL_STATUS";
+    String updTag, updApk, updNotes; // newest release found on GitHub
+    boolean updating;
+
+    /** Checks GitHub for a newer release. manual = tapped "Update" (says "up to date" / shows the update box). */
+    void checkForUpdate(boolean manual) {
+        if (manual) Toast.makeText(this, "Checking for updates\u2026", Toast.LENGTH_SHORT).show();
         pool.execute(() -> {
             try {
                 JSONObject r = new JSONObject(httpGet("https://api.github.com/repos/" + REPO + "/releases/latest",
                         "application/vnd.github+json"));
                 String tag = r.optString("tag_name", "").replaceFirst("^[vV]", "");
-                if (tag.isEmpty() || compareVersions(tag, BuildConfig.VERSION_NAME) <= 0) return;
-                String link = r.optString("html_url", "https://github.com/" + REPO + "/releases/latest");
+                if (tag.isEmpty() || compareVersions(tag, BuildConfig.VERSION_NAME) <= 0) {
+                    if (manual) ui.post(() -> Toast.makeText(this, "You're up to date (v" + BuildConfig.VERSION_NAME + ")",
+                            Toast.LENGTH_LONG).show());
+                    return;
+                }
+                String apk = null;
                 JSONArray assets = r.optJSONArray("assets");
                 if (assets != null) {
                     for (int i = 0; i < assets.length(); i++) {
                         JSONObject a = assets.getJSONObject(i);
-                        if (a.optString("name").endsWith(".apk")) { link = a.optString("browser_download_url", link); break; }
+                        if (a.optString("name").endsWith(".apk")) { apk = a.optString("browser_download_url", null); break; }
                     }
                 }
-                final String fl = link;
+                final String fa = apk, notes = r.optString("body", "").trim();
                 ui.post(() -> {
-                    tvUpdate.setText("Update available: v" + tag + " – tap to download");
-                    tvUpdate.setOnClickListener(v -> open(fl));
-                    tvUpdate.setVisibility(View.VISIBLE);
+                    updTag = tag;
+                    updApk = fa;
+                    updNotes = notes;
+                    if (!updating) {
+                        tvUpdate.setText("Update available: v" + tag + " \u2013 tap to update");
+                        tvUpdate.setOnClickListener(v -> showUpdateDialog());
+                        tvUpdate.setVisibility(View.VISIBLE);
+                    }
+                    if (manual) showUpdateDialog();
                 });
-            } catch (Exception ignored) { }
+            } catch (Exception e) {
+                if (manual) ui.post(() -> Toast.makeText(this, "Couldn't check for updates \u2013 " + shortErr(e),
+                        Toast.LENGTH_LONG).show());
+            }
         });
+    }
+
+    void showUpdateDialog() {
+        if (updTag == null || updating) return;
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Version " + updTag + " is available")
+                .setMessage("You have v" + BuildConfig.VERSION_NAME + ". Update now? Find Pete downloads the new version "
+                        + "and Android asks you to confirm the install.")
+                .setPositiveButton("Update", (d, w) -> startUpdate())
+                .setNeutralButton("What's new", (d, w) -> showUpdateNotes())
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    void showUpdateNotes() {
+        TextView t = text(14, TX, false);
+        t.setText(updNotes == null || updNotes.isEmpty() ? "No release notes." : updNotes);
+        t.setPadding(dp(20), dp(12), dp(20), dp(12));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("What's new in v" + updTag)
+                .setView(sv)
+                .setPositiveButton("Update", (d, w) -> startUpdate())
+                .setNegativeButton("Later", null)
+                .show();
+    }
+
+    /** Downloads the release APK and hands it to Android's installer (installs over the top, same signing key). */
+    void startUpdate() {
+        if (updApk == null) { open(LATEST_RELEASE); return; } // no APK attached: fall back to the release page
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("Allow Find Pete to update itself")
+                    .setMessage("Android needs your OK once. On the next screen turn on \u201cAllow from this source\u201d, "
+                            + "then come back and tap Update again.")
+                    .setPositiveButton("Open settings", (d, w) -> startActivity(new Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        updating = true;
+        final String tag = updTag, url = updApk;
+        tvUpdate.setOnClickListener(null);
+        tvUpdate.setText("Downloading v" + tag + "\u2026");
+        tvUpdate.setVisibility(View.VISIBLE);
+        pool.execute(() -> {
+            try {
+                File apk = downloadApk(url, tag);
+                ui.post(() -> tvUpdate.setText("Installing v" + tag + "\u2026 confirm on the next screen"));
+                installApk(apk);
+            } catch (Exception e) {
+                ui.post(() -> updateFailed(shortErr(e)));
+            }
+        });
+    }
+
+    void updateFailed(String why) {
+        updating = false;
+        tvUpdate.setText("Update didn't finish (" + why + ") \u2013 tap to try again");
+        tvUpdate.setOnClickListener(v -> showUpdateDialog());
+        tvUpdate.setVisibility(View.VISIBLE);
+    }
+
+    File downloadApk(String url, String tag) throws Exception {
+        File f = new File(getCacheDir(), "FindPete-update.apk");
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        c.setInstanceFollowRedirects(true); // github.com -> GitHub's file server (both https)
+        try {
+            int code = c.getResponseCode();
+            if (code != 200) throw new Exception("HTTP " + code);
+            long total = c.getContentLengthLong(), done = 0;
+            int last = -1;
+            try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    done += n;
+                    if (total > 0) {
+                        int pct = (int) (done * 100 / total);
+                        if (pct != last) {
+                            last = pct;
+                            ui.post(() -> tvUpdate.setText("Downloading v" + tag + "\u2026 " + pct + "%"));
+                        }
+                    }
+                }
+            }
+            if (total > 0 && done != total) throw new Exception("download incomplete");
+        } finally {
+            c.disconnect();
+        }
+        return f;
+    }
+
+    void installApk(File apk) throws Exception {
+        PackageInstaller pi = getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(getPackageName());
+        int id = pi.createSession(params);
+        try (PackageInstaller.Session session = pi.openSession(id)) {
+            try (OutputStream out = session.openWrite("FindPete.apk", 0, apk.length());
+                 InputStream in = new FileInputStream(apk)) {
+                byte[] buf = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                session.fsync(out);
+            }
+            Intent cb = new Intent(this, MainActivity.class).setAction(ACTION_INSTALL);
+            PendingIntent pend = PendingIntent.getActivity(this, 1, cb,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+            session.commit(pend.getIntentSender());
+        }
+    }
+
+    /** Result from Android's installer: show its confirm screen, or report why it stopped. */
+    @SuppressWarnings("deprecation")
+    void onInstallStatus(Intent intent) {
+        int st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirm != null) {
+                try { startActivity(confirm); } catch (Exception e) { updateFailed("couldn't open the installer"); }
+            }
+        } else if (st == PackageInstaller.STATUS_SUCCESS) {
+            updating = false;
+            tvUpdate.setVisibility(View.GONE);
+        } else if (st == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            updateFailed("cancelled");
+        } else {
+            String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            updateFailed(msg == null ? "install failed" : msg);
+        }
     }
 
     static int compareVersions(String a, String b) {
