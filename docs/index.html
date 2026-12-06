@@ -59,6 +59,19 @@ textarea{min-height:110px;resize:vertical}
 #hist pre{white-space:pre-wrap;font:13px/1.45 inherit;font-family:inherit;color:var(--tx);margin:8px 0 12px}
 .leaflet-container{background:#dfe6ee}
 .pete{background:none;border:0}
+#arrow{text-align:center;color:var(--mut);font-size:13px;line-height:1;padding:0 0 6px;margin-top:-6px;cursor:pointer;user-select:none}
+#info .card{cursor:pointer}
+#info.open .card{cursor:default}
+#info .extra{display:none}
+#info.open .extra{display:flex}
+.trk{background:none;border:0;text-align:center}
+.trk .tname{display:inline-block;background:#fff;border:1.5px solid;border-radius:6px;font:700 12px/16px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;padding:1px 6px;white-space:nowrap;margin-bottom:2px}
+.trk svg{display:block;margin:0 auto}
+.irow{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:14px}
+.irow .ic{width:30px;height:36px;flex:none;display:flex;align-items:center;justify-content:center}
+.irow .ic svg{max-width:30px;max-height:36px}
+.ihead{color:var(--acc);font-size:12px;font-weight:700;letter-spacing:.6px;margin:12px 0 2px}
+#infobox .card{max-height:85vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -87,17 +100,34 @@ textarea{min-height:110px;resize:vertical}
 </main>
 <div id="info">
   <div class="card">
+    <div id="arrow" title="Show more / less">▲</div>
     <div id="head"><div id="headline">Checking…</div><div id="dist"></div></div>
     <div id="when"></div>
-    <div class="row"><span class="dot" id="dg"></span><span id="rg">Garmin: checking…</span></div>
-    <div class="row"><span class="dot" id="da"></span><span id="ra">APRS (M0PTN, -1…-15): checking…</span></div>
-    <div class="row agekey"><span class="dot" style="background:#22c55e"></span>under 2 h<span class="dot" style="background:#f97316"></span>2–12 h<span class="dot" style="background:#ef4444"></span>over 12 h</div>
+    <div class="row extra"><span class="dot" id="dg"></span><span id="rg">Garmin: checking…</span></div>
+    <div class="row extra"><span class="dot" id="da"></span><span id="ra">APRS (M0PTN, -5…-15): checking…</span></div>
+    <div class="row agekey extra"><span class="dot" style="background:#22c55e"></span>under 2 h<span class="dot" style="background:#f97316"></span>2–12 h<span class="dot" style="background:#ef4444"></span>over 12 h</div>
     <div class="btns"><button class="btn" id="refresh">Refresh</button><span id="status"></span></div>
   </div>
 </div>
-<footer>Built by <a href="https://www.qrz.com/db/M0PTN" target="_blank" rel="noopener">M0PTN</a> &nbsp;|&nbsp; <a id="ver">v2.5</a> &nbsp;|&nbsp; <a id="infolink">Info</a></footer>
-<div id="infobox"><div class="card"><p class="ttl">Info</p><p style="color:var(--mut)">Pete&#x27;s APRS stations</p><p><b>M0PTN</b> – Yaesu FTX-1</p><p><b>M0PTN-7</b> – Handheld</p><p><b>M0PTN-9</b> – Ford Ranger</p><button class="btn" id="infoclose" style="margin-top:8px">Close</button></div></div>
-<div id="hist"><div class="card"><p class="ttl">Version history</p><pre>v2.5 - 6 Dec 2026 (Android app and web app)
+<footer>Built by <a href="https://www.qrz.com/db/M0PTN" target="_blank" rel="noopener">M0PTN</a> &nbsp;|&nbsp; <a id="ver">v2.6</a> &nbsp;|&nbsp; <a id="infolink">Info</a></footer>
+<div id="infobox"><div class="card"><p class="ttl">Info</p><div id="infolist"></div><button class="btn" id="infoclose" style="margin-top:8px">Close</button></div></div>
+<div id="hist"><div class="card"><p class="ttl">Version history</p><pre>v2.6 - 6 Dec 2026 (Android app and web app)
+- Smaller card at the bottom, so the map gets more of the screen. It shows "Last seen via ...", the distance,
+  date/time, coordinates and Refresh. Tap the small triangle (or anywhere on the card) to expand it upwards
+  with the Garmin / APRS status rows and the colour key; tap the down triangle to make it small again.
+- GPS trackers M0PTN-1 to M0PTN-4 (for other people, e.g. in a convoy), kept completely separate from Pete:
+    - Never used for "Last seen via", the distance, the APRS status row, Pete&#x27;s symbol or Pete&#x27;s route.
+    - Each tracker heard in the last 24 hours gets its own symbol (its number, -1 to -4) and its own route.
+    - Colours: -1 purple, -2 blue, -3 yellow, -4 turquoise (symbol ring, number and route line);
+      points on the route are green / orange / red by their own age, like Pete&#x27;s.
+    - Tap a tracker&#x27;s symbol or points to see its name, date/time and how long ago.
+- Tracker names: in the Android app, Info lets you name each tracker (up to 10 characters), with a Clear
+  button to go back to the number. Names are saved online and show in the app and the web app; once renamed,
+  the name is also written above the tracker&#x27;s symbol on the map.
+- Info now shows every symbol the map can use: Garmin inReach, M0PTN Yaesu FTX-1, M0PTN-7 handheld,
+  M0PTN-9 Ford Ranger, other suffixes and the GPS trackers.
+
+v2.5 - 6 Dec 2026 (Android app and web app)
 - One route instead of one per source: Garmin and APRS points from the last 24 hours together in time order,
   joined by a single line.
 - Colours by age: green = under 2 hours, orange = 2-12 hours, red = over 12 hours.
@@ -212,6 +242,25 @@ var MAPSHARE_PAGE = "https://share.garmin.com/PeterNewman";
 var CALLSIGN = "M0PTN", DAY = 864e5, TWO_H = 72e5, REFRESH = 60e3;
 var C = {good:"#22c55e", mid:"#f97316", bad:"#ef4444"}; // age colours: under 2 h, 2-12 h, over 12 h
 var TWELVE_H = 432e5;
+// GPS trackers M0PTN-1 .. -4 (given to other people): kept completely separate from Pete's own position.
+var TRK_COL = ["#a855f7", "#3b82f6", "#facc15", "#06b6d4"], TRK_TXT = ["#6b21a8", "#1d4ed8", "#a16207", "#0e7490"];
+var trackerNames = {}, trackerRoute = {}, aprsTracks = {};
+function isTracker(name) { return /^M0PTN-[1-4]$/.test(name); }
+function trkNo(name) { return +name.slice(-1); }
+function trkName(name) { return trackerNames[name] || ("-" + trkNo(name)); }
+/** Tracker symbol: white round pin with the dash number; ring and number in the tracker's colour. */
+function trkSvg(n, w, h) {
+  var c = TRK_COL[n - 1], t = TRK_TXT[n - 1];
+  return '<svg viewBox="0 0 128 150" width="' + w + '" height="' + h + '">' +
+    '<path d="M50 120 L64 146 L78 120 Z" fill="#fff" stroke="' + c + '" stroke-width="5" stroke-linejoin="round"/>' +
+    '<circle cx="64" cy="64" r="60" fill="#fff" stroke="' + c + '" stroke-width="5"/>' +
+    '<text x="64" y="86" text-anchor="middle" font-family="system-ui,Arial,sans-serif" font-weight="700" font-size="62" fill="' + t + '">-' + n + '</text></svg>';
+}
+function trkIcon(name) {
+  var n = trkNo(name), named = !!trackerNames[name], w = 120, lab = named ? 22 : 0, h = 61 + lab;
+  var html = (named ? '<div class="tname" style="border-color:' + TRK_COL[n - 1] + ';color:' + TRK_TXT[n - 1] + '">' + esc(trackerNames[name]) + '</div>' : '') + trkSvg(n, 52, 61);
+  return L.divIcon({className: "trk", html: html, iconSize: [w, h], iconAnchor: [w / 2, h - 61 * 4 / 150], popupAnchor: [0, -h + (named ? 22 : 4)]});
+}
 var SVG = {gps:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#1d6fe5\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#1d6fe5\" stroke-width=\"5\"/>\n\n<ellipse cx=\"67\" cy=\"118\" rx=\"26\" ry=\"4\" fill=\"#e3e6ea\"/>\n<g transform=\"translate(64,64)\">\n<rect x=\"-18\" y=\"-66\" width=\"14\" height=\"22\" rx=\"4\" fill=\"#1f2124\"/>\n<rect x=\"-16\" y=\"-63\" width=\"3\" height=\"16\" rx=\"1.5\" fill=\"#4a4f56\"/>\n<rect x=\"9\" y=\"-56\" width=\"11\" height=\"8\" rx=\"2\" fill=\"#e0682b\"/>\n<rect x=\"-22\" y=\"-46\" width=\"52\" height=\"98\" rx=\"11\" fill=\"#17191c\"/>\n<rect x=\"-26\" y=\"-50\" width=\"50\" height=\"98\" rx=\"11\" fill=\"#3b3f45\"/>\n<rect x=\"-24\" y=\"-46\" width=\"4\" height=\"88\" rx=\"2\" fill=\"#5c6168\"/>\n<rect x=\"-20\" y=\"-41\" width=\"38\" height=\"46\" rx=\"4\" fill=\"#0e0f11\"/>\n<rect x=\"-17\" y=\"-38\" width=\"32\" height=\"40\" rx=\"2\" fill=\"#a9d8a4\"/>\n<path d=\"M-17 -20 C-8 -24 -2 -12 6 -16 S12 -26 15 -24\" fill=\"none\" stroke=\"#4a90c8\" stroke-width=\"2.5\"/>\n<path d=\"M-17 -6 L15 -30 M-6 2 L4 -38\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"1.6\"/>\n<path d=\"M-1 -11 L3 -3 L-5 -3 Z\" fill=\"#d23c2e\"/>\n<rect x=\"-17\" y=\"-38\" width=\"32\" height=\"6\" fill=\"#2f3a2f\" opacity=\"0.55\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"10\" fill=\"#26282c\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"6\" fill=\"#3f444b\"/>\n<circle cx=\"-1\" cy=\"25\" r=\"2.5\" fill=\"#6b7178\"/>\n<rect x=\"-21\" y=\"10\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"10\" y=\"10\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"-21\" y=\"37\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<rect x=\"10\" y=\"37\" width=\"9\" height=\"5\" rx=\"2\" fill=\"#26282c\"/>\n<path d=\"M-26 -20 h-2 M-26 -14 h-2 M-26 -8 h-2 M22 -20 h2 M22 -14 h2 M22 -8 h2\" fill=\"none\" stroke=\"#1f2124\" stroke-width=\"2\"/>\n</g>\n</svg>", radio:"<svg viewBox=\"0 0 128 196\">\n<g transform=\"translate(0,46)\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<ellipse cx=\"67\" cy=\"118\" rx=\"24\" ry=\"4\" fill=\"#e3e6ea\"/>\n<g transform=\"translate(64,68)\">\n<rect x=\"-17\" y=\"-110\" width=\"9\" height=\"66\" rx=\"4.5\" fill=\"#141414\"/>\n<rect x=\"-15\" y=\"-107\" width=\"2\" height=\"58\" rx=\"1\" fill=\"#3a3a3a\"/>\n<rect x=\"-18\" y=\"-50\" width=\"11\" height=\"7\" rx=\"2\" fill=\"#262626\"/>\n<rect x=\"-4\" y=\"-55\" width=\"12\" height=\"12\" rx=\"2\" fill=\"#2a2a2a\"/>\n<path d=\"M-4 -52 h12 M-4 -49 h12 M-4 -46 h12\" fill=\"none\" stroke=\"#454545\" stroke-width=\"1\"/>\n<rect x=\"11\" y=\"-52\" width=\"9\" height=\"9\" rx=\"2\" fill=\"#2a2a2a\"/>\n<path d=\"M11 -49 h9 M11 -46 h9\" fill=\"none\" stroke=\"#454545\" stroke-width=\"1\"/>\n<rect x=\"-20\" y=\"-42\" width=\"48\" height=\"96\" rx=\"9\" fill=\"#0c0c0d\"/>\n<rect x=\"-24\" y=\"-46\" width=\"46\" height=\"96\" rx=\"9\" fill=\"#26272a\"/>\n<rect x=\"-22\" y=\"-42\" width=\"4\" height=\"88\" rx=\"2\" fill=\"#45474b\"/>\n<rect x=\"-28\" y=\"-26\" width=\"5\" height=\"22\" rx=\"2\" fill=\"#3c3e42\"/>\n<rect x=\"-28\" y=\"-2\" width=\"5\" height=\"8\" rx=\"2\" fill=\"#e07a1f\"/>\n<rect x=\"-18\" y=\"-40\" width=\"34\" height=\"30\" rx=\"3\" fill=\"#0b0c0d\"/>\n<rect x=\"-16\" y=\"-38\" width=\"30\" height=\"26\" rx=\"1.5\" fill=\"#123a6b\"/>\n<rect x=\"-16\" y=\"-38\" width=\"30\" height=\"5\" fill=\"#1f5fa8\"/>\n<rect x=\"-14\" y=\"-31\" width=\"26\" height=\"8\" rx=\"1\" fill=\"#e8eef6\"/>\n<rect x=\"-14\" y=\"-21\" width=\"26\" height=\"7\" rx=\"1\" fill=\"#2c6fb8\"/>\n<path d=\"M-12 -27 h8 M-2 -27 h10\" fill=\"none\" stroke=\"#123a6b\" stroke-width=\"2\"/>\n<path d=\"M-12 -17.5 h7 M-3 -17.5 h11\" fill=\"none\" stroke=\"#cfe0f2\" stroke-width=\"2\"/>\n<circle cx=\"11\" cy=\"-35.5\" r=\"1.2\" fill=\"#7ee08a\"/>\n<rect x=\"-17\" y=\"-6\" width=\"9\" height=\"5\" rx=\"1.5\" fill=\"#3a3c40\"/>\n<rect x=\"-5\" y=\"-7\" width=\"10\" height=\"7\" rx=\"2\" fill=\"#3a3c40\"/>\n<rect x=\"8\" y=\"-6\" width=\"9\" height=\"5\" rx=\"1.5\" fill=\"#3a3c40\"/>\n<rect x=\"-16\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"4\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"14\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"24\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-16\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-4\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"8\" y=\"34\" width=\"9\" height=\"7\" rx=\"1.5\" fill=\"#36383c\"/>\n<rect x=\"-14\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-2\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"10\" y=\"6\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-14\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"-2\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n<rect x=\"10\" y=\"16\" width=\"5\" height=\"1.5\" fill=\"#55585d\"/>\n\n</g>\n</g>\n</svg>", truck:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<g transform=\"translate(64,72)\">\n<ellipse cx=\"0\" cy=\"31\" rx=\"52\" ry=\"5\" fill=\"#e3e6ea\"/>\n<line x1=\"13.2\" y1=\"-20\" x2=\"13.2\" y2=\"-43\" stroke=\"#0e0f10\" stroke-width=\"1\" stroke-linecap=\"round\"/>\n<rect x=\"8\" y=\"-30\" width=\"40\" height=\"3\" rx=\"1\" fill=\"#55595f\"/>\n<rect x=\"8\" y=\"-27\" width=\"42\" height=\"26\" rx=\"2\" fill=\"#1b1d20\"/>\n<rect x=\"12\" y=\"-23\" width=\"34\" height=\"13\" rx=\"1.5\" fill=\"#25282c\" stroke=\"#33373c\" stroke-width=\"1\"/>\n<rect x=\"12\" y=\"-23\" width=\"34\" height=\"2\" fill=\"#3a3f45\"/>\n<path d=\"M-31 -2 L-18 -29 L8 -29 L8 -2 Z\" fill=\"#1a1c1f\"/>\n<path d=\"M-26 -4 L-16 -25 L-5 -25 L-5 -4 Z\" fill=\"#5f7385\"/>\n<path d=\"M-24 -6 L-17 -21 L-12 -21 L-20 -6 Z\" fill=\"#8ea3b5\"/>\n<path d=\"M-3 -25 L6 -25 L6 -4 L-3 -4 Z\" fill=\"#5f7385\"/>\n<path d=\"M-53 1 L-49 -6 L-31 -4 L50 -4 L51 18 L-53 18 Z\" fill=\"#24272b\"/>\n<rect x=\"-49\" y=\"-4\" width=\"99\" height=\"2\" fill=\"#4d535a\"/>\n<path d=\"M-53 9 L51 9 L51 18 L-53 18 Z\" fill=\"#1a1c1f\"/>\n<line x1=\"-5\" y1=\"-4\" x2=\"-5\" y2=\"15\" stroke=\"#111214\" stroke-width=\"1\"/>\n<line x1=\"8\" y1=\"-4\" x2=\"8\" y2=\"15\" stroke=\"#111214\" stroke-width=\"1\"/>\n<rect x=\"-29\" y=\"-10\" width=\"5\" height=\"4\" rx=\"1\" fill=\"#111214\"/>\n<rect x=\"7.6\" y=\"-15\" width=\"4.2\" height=\"4.5\" rx=\"0.8\" fill=\"#0e0f10\"/>\n<rect x=\"8.2\" y=\"-38\" width=\"3\" height=\"24\" rx=\"1.5\" fill=\"#0e0f10\"/>\n<line x1=\"9.7\" y1=\"-38\" x2=\"9.7\" y2=\"-62\" stroke=\"#0e0f10\" stroke-width=\"1\" stroke-linecap=\"round\"/>\n<path d=\"M-27 9 L-22 -3 L-17 -30\" fill=\"none\" stroke=\"#0b0c0d\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n<rect x=\"-19\" y=\"-34\" width=\"5\" height=\"5\" rx=\"1\" fill=\"#0b0c0d\"/>\n<rect x=\"-53\" y=\"-1\" width=\"7\" height=\"4\" rx=\"1\" fill=\"#f5b041\"/>\n<rect x=\"-54\" y=\"4\" width=\"4\" height=\"9\" rx=\"1\" fill=\"#0e0f10\"/>\n<rect x=\"48\" y=\"-2\" width=\"3\" height=\"9\" rx=\"1\" fill=\"#c8372b\"/>\n<rect x=\"48.5\" y=\"16\" width=\"3.5\" height=\"5\" rx=\"0.8\" fill=\"#1a1c1f\"/>\n<rect x=\"50\" y=\"17\" width=\"4\" height=\"2.4\" rx=\"0.6\" fill=\"#2d3034\"/>\n<circle cx=\"54.2\" cy=\"15.6\" r=\"1.7\" fill=\"#2d3034\"/>\n<rect x=\"53.6\" y=\"15.6\" width=\"1.2\" height=\"2.6\" fill=\"#2d3034\"/>\n<rect x=\"-22\" y=\"17\" width=\"38\" height=\"3\" rx=\"1\" fill=\"#a3a9b0\"/>\n<circle cx=\"-33\" cy=\"18\" r=\"14\" fill=\"#0e0f10\"/>\n<circle cx=\"31\" cy=\"18\" r=\"14\" fill=\"#0e0f10\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"11.5\" fill=\"#151617\"/>\n<circle cx=\"31\" cy=\"19\" r=\"11.5\" fill=\"#151617\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"6.5\" fill=\"#2d3034\"/>\n<circle cx=\"31\" cy=\"19\" r=\"6.5\" fill=\"#2d3034\"/>\n<path d=\"M-33 13 V25 M-39 19 H-27 M-37 15 L-29 23 M-29 15 L-37 23\" fill=\"none\" stroke=\"#4a4f56\" stroke-width=\"1.2\"/>\n<path d=\"M31 13 V25 M25 19 H37 M27 15 L35 23 M35 15 L27 23\" fill=\"none\" stroke=\"#4a4f56\" stroke-width=\"1.2\"/>\n<circle cx=\"-33\" cy=\"19\" r=\"1.8\" fill=\"#6b7178\"/>\n<circle cx=\"31\" cy=\"19\" r=\"1.8\" fill=\"#6b7178\"/>\n</g>\n</svg>", pin:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<circle cx=\"64\" cy=\"64\" r=\"24\" fill=\"#22c55e\"/>\n<circle cx=\"64\" cy=\"64\" r=\"9\" fill=\"#ffffff\"/>\n</svg>", ftx1:"<svg viewBox=\"0 0 128 150\">\n<path d=\"M50 120 L64 146 L78 120 Z\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\" stroke-linejoin=\"round\"/>\n<circle cx=\"64\" cy=\"64\" r=\"60\" fill=\"#ffffff\" stroke=\"#22c55e\" stroke-width=\"5\"/>\n\n<ellipse cx=\"62\" cy=\"88\" rx=\"46\" ry=\"4\" fill=\"#e3e6ea\"/>\n<g transform=\"translate(60,62)\">\n<!-- body depth: top surface with the battery pack behind, right side -->\n<path d=\"M-44 -18 L-37 -26 L45 -26 L38 -18 Z\" fill=\"#34373c\"/>\n<path d=\"M-30 -26 L-26 -30 L38 -30 L34 -26 Z\" fill=\"#2a2c30\"/>\n<path d=\"M38 -18 L45 -26 L45 14 L38 22 Z\" fill=\"#131416\"/>\n<!-- front panel (wide, shallow: 8.4\" x 3.5\") -->\n<rect x=\"-44\" y=\"-18\" width=\"82\" height=\"40\" rx=\"3.5\" fill=\"#1f2124\"/>\n<rect x=\"-42.5\" y=\"-16.5\" width=\"79\" height=\"37\" rx=\"2.5\" fill=\"#2a2d31\"/>\n<!-- left: AF/RF (MAIN/SUB) concentric knob, FUNC knob, power key -->\n<circle cx=\"-35\" cy=\"-8\" r=\"5\" fill=\"#111214\"/>\n<circle cx=\"-35\" cy=\"-8\" r=\"3\" fill=\"#3a3d42\"/>\n<circle cx=\"-35\" cy=\"5\" r=\"4\" fill=\"#111214\"/>\n<circle cx=\"-35\" cy=\"5\" r=\"2\" fill=\"#3a3d42\"/>\n<rect x=\"-39\" y=\"12\" width=\"8\" height=\"3.5\" rx=\"1\" fill=\"#45484e\"/>\n<!-- 4.3\" colour touch display: frequency + 3DSS spectrum -->\n<rect x=\"-27\" y=\"-14\" width=\"40\" height=\"23\" rx=\"1.5\" fill=\"#09090b\"/>\n<rect x=\"-25.5\" y=\"-12.5\" width=\"37\" height=\"20\" rx=\"1\" fill=\"#0f2a4d\"/>\n<rect x=\"-24\" y=\"-11.5\" width=\"15\" height=\"3\" fill=\"#f2f5f9\"/>\n<rect x=\"-7\" y=\"-11.5\" width=\"10\" height=\"3\" fill=\"#ffd27a\"/>\n<rect x=\"5\" y=\"-11.5\" width=\"5\" height=\"3\" fill=\"#7ee08a\"/>\n<path d=\"M-25.5 2 L-22 -1 L-19 1 L-16 -5 L-13 0 L-10 -2 L-7 1 L-4 -6 L-1 0 L2 -1 L5 1 L8 -3 L11.5 0 L11.5 7.5 L-25.5 7.5 Z\" fill=\"#2f74c4\"/>\n<path d=\"M-25.5 2 L-22 -1 L-19 1 L-16 -5 L-13 0 L-10 -2 L-7 1 L-4 -6 L-1 0 L2 -1 L5 1 L8 -3 L11.5 0\" fill=\"none\" stroke=\"#9fe0ff\" stroke-width=\"0.9\"/>\n<!-- keys under the display -->\n<rect x=\"-27\" y=\"12\" width=\"6\" height=\"3.5\" rx=\"1\" fill=\"#45484e\"/>\n<rect x=\"-19.5\" y=\"12\" width=\"6\" height=\"3.5\" rx=\"1\" fill=\"#45484e\"/>\n<rect x=\"-12\" y=\"12\" width=\"6\" height=\"3.5\" rx=\"1\" fill=\"#45484e\"/>\n<rect x=\"-4.5\" y=\"12\" width=\"6\" height=\"3.5\" rx=\"1\" fill=\"#45484e\"/>\n<rect x=\"3\" y=\"12\" width=\"6\" height=\"3.5\" rx=\"1\" fill=\"#45484e\"/>\n<!-- speaker opening along the bottom of the front panel -->\n<path d=\"M-24 18.5 h34\" stroke=\"#111214\" stroke-width=\"1.4\" stroke-linecap=\"round\"/>\n<!-- right: dual LEDs above the large MAIN dial, small SUB dial -->\n<circle cx=\"21\" cy=\"-13\" r=\"1.3\" fill=\"#3b82f6\"/>\n<circle cx=\"25\" cy=\"-13\" r=\"1.3\" fill=\"#2bd16a\"/>\n<circle cx=\"33\" cy=\"-12\" r=\"3\" fill=\"#111214\"/>\n<circle cx=\"33\" cy=\"-12\" r=\"1.6\" fill=\"#3a3d42\"/>\n<circle cx=\"25\" cy=\"5\" r=\"12.5\" fill=\"#0c0d0f\"/>\n<circle cx=\"25\" cy=\"5\" r=\"10\" fill=\"#25282c\"/>\n<circle cx=\"25\" cy=\"5\" r=\"7.5\" fill=\"#1a1c1f\"/>\n<circle cx=\"29.5\" cy=\"1\" r=\"1.6\" fill=\"#55595f\"/>\n</g>\n<!-- SSM-75E hand mic on a curly cord from the side mic jack -->\n<path d=\"M16 66 C10 72 16 78 12 82 C8 86 14 90 12 94 C10 98 18 100 22 98 C26 96 30 101 34 99\" fill=\"none\" stroke=\"#0e0f10\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>\n<g transform=\"translate(40,96) rotate(70)\">\n<rect x=\"-6.5\" y=\"-16\" width=\"13\" height=\"24\" rx=\"5.5\" fill=\"#1a1c1f\"/>\n<rect x=\"-4.5\" y=\"-13\" width=\"9\" height=\"8\" rx=\"3\" fill=\"#2c2f34\"/>\n<path d=\"M-3 -11.5 h6 M-3 -9 h6 M-3 -6.5 h6\" stroke=\"#55595f\" stroke-width=\"0.8\"/>\n<rect x=\"-8\" y=\"-3\" width=\"2\" height=\"7\" rx=\"1\" fill=\"#3a3d42\"/>\n<rect x=\"-2.5\" y=\"-1\" width=\"2.2\" height=\"2.2\" rx=\"0.5\" fill=\"#3a3d42\"/>\n<rect x=\"0.5\" y=\"-1\" width=\"2.2\" height=\"2.2\" rx=\"0.5\" fill=\"#3a3d42\"/>\n</g>\n</svg>"};
 
 var HOME_SVG = "<svg viewBox=\"0 0 96 96\">\n<circle cx=\"48\" cy=\"48\" r=\"44\" fill=\"#ffffff\" stroke=\"#f5a524\" stroke-width=\"3\"/>\n<ellipse cx=\"50\" cy=\"74\" rx=\"26\" ry=\"3.5\" fill=\"#e3e6ea\"/>\n<rect x=\"60\" y=\"22\" width=\"7\" height=\"16\" rx=\"1\" fill=\"#7a3b26\"/>\n<rect x=\"59\" y=\"20\" width=\"9\" height=\"4\" rx=\"1\" fill=\"#5e2c1c\"/>\n<path d=\"M18 46 L48 20 L78 46 Z\" fill=\"#b5462e\"/>\n<path d=\"M48 20 L78 46 L72 46 L48 26 Z\" fill=\"#8e3522\"/>\n<rect x=\"25\" y=\"44\" width=\"46\" height=\"30\" rx=\"2\" fill=\"#f3e6cf\"/>\n<rect x=\"57\" y=\"44\" width=\"14\" height=\"30\" fill=\"#e0cfb2\"/>\n<rect x=\"42\" y=\"54\" width=\"12\" height=\"20\" rx=\"1.5\" fill=\"#1565c0\"/>\n<circle cx=\"51\" cy=\"64\" r=\"1.2\" fill=\"#f5a524\"/>\n<rect x=\"30\" y=\"51\" width=\"9\" height=\"9\" rx=\"1\" fill=\"#8fc3e8\"/>\n<rect x=\"58\" y=\"51\" width=\"9\" height=\"9\" rx=\"1\" fill=\"#79aed4\"/>\n<path d=\"M34.5 51 V60 M30 55.5 H39 M62.5 51 V60 M58 55.5 H67\" fill=\"none\" stroke=\"#ffffff\" stroke-width=\"1\"/>\n<path d=\"M16 47 L48 18 L80 47\" fill=\"none\" stroke=\"#6e2717\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n</svg>";
@@ -288,7 +337,7 @@ function drawGarminTrack(track) {
 }
 function drawAprsTrack(tracks, route) {
   var lines = (route || []).slice();
-  Object.keys(tracks || {}).forEach(function (name) { lines.push(tracks[name]); });
+  Object.keys(tracks || {}).forEach(function (name) { if (!isTracker(name)) lines.push(tracks[name]); });
   aprsPts = [];
   lines.forEach(function (line) { line.forEach(function (p) { if (p[2]) aprsPts.push([p[0], p[1], p[2], "APRS position"]); }); });
 }
@@ -319,9 +368,47 @@ function drawRoute() {
   if (routeLine) routeLine.setStyle({color: ageColT(latest)});
 }
 
+/**
+ * Every GPS tracker heard in the last 24 h: its own symbol (name above it once renamed) and its own route
+ * (line in the tracker's colour, points by their own age). Rebuilt only when something changed.
+ */
+var trkLayer = L.layerGroup().addTo(map), trkSig = "", trkDots = [];
+function drawTrackers() {
+  var heard = aprsList.filter(function (e) { return isTracker(e.name) && Date.now() - e.t <= DAY; });
+  heard.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+  var data = heard.map(function (e) {
+    var all = [];
+    (trackerRoute[e.name] || []).forEach(function (line) { line.forEach(function (p) { all.push(p); }); });
+    (aprsTracks[e.name] || []).forEach(function (p) { all.push(p); });
+    all = all.filter(function (p) { return p[2] && Date.now() - p[2] <= DAY; });
+    all.sort(function (x, y) { return x[2] - y[2]; });
+    var pts = [];
+    all.forEach(function (p) {
+      var last = pts[pts.length - 1];
+      if (last && Math.abs(last[0] - p[0]) < 1e-4 && Math.abs(last[1] - p[1]) < 1e-4) pts[pts.length - 1] = p;
+      else pts.push(p);
+    });
+    return {e: e, name: trkName(e.name), named: !!trackerNames[e.name], pts: pts};
+  });
+  var sig = JSON.stringify(data);
+  if (sig !== trkSig) {
+    trkSig = sig;
+    trkLayer.clearLayers();
+    trkDots = [];
+    data.forEach(function (d) {
+      var col = TRK_COL[trkNo(d.e.name) - 1];
+      if (d.pts.length > 1) L.polyline(d.pts.map(function (p) { return [p[0], p[1]]; }), {color: col, weight: 3, opacity: 1, interactive: false}).addTo(trkLayer);
+      d.pts.forEach(function (p) { var m = trackDot(p, ageColT(p[2]), esc(d.name)).addTo(trkLayer); m._t = p[2]; trkDots.push(m); });
+      L.marker([d.e.lat, d.e.lon], {icon: trkIcon(d.e.name), zIndexOffset: 500}).addTo(trkLayer)
+        .bindPopup("<b>" + esc(d.name) + "</b><br>" + esc(fmt(d.e.t)) + " · " + esc(ago(d.e.t)));
+    });
+  }
+  trkDots.forEach(function (m) { m.setStyle({fillColor: ageColT(m._t)}); });
+}
+
 function show() {
   $("rg").textContent = describe("Garmin", garmin, gErr);
-  $("ra").textContent = describe("APRS (" + CALLSIGN + ", -1…-15)", aprs, aErr);
+  $("ra").textContent = describe("APRS (" + CALLSIGN + ", -5…-15)", aprs, aErr);
   if (lastCheck) {
     $("dg").style.background = ageCol(garmin, gErr);
     $("da").style.background = ageCol(aprs, aErr);
@@ -331,6 +418,7 @@ function show() {
   if (aprs && (!b || aprs.t > b.t)) b = aprs;
   best = b;
   drawRoute();
+  drawTrackers();
   var hl = $("headline");
   if (!b) {
     if (lastCheck) { hl.textContent = "No location found"; hl.className = ""; $("when").textContent = ""; }
@@ -363,10 +451,16 @@ function refresh() {
     } else gErr = d.garminErr || "no reply";
     if (d.aprs) {
       aprs = null; aprsList = d.aprs;
-      d.aprs.forEach(function (e) { if (!aprs || e.t > aprs.t) aprs = {src: "aprs", label: e.name, lat: e.lat, lon: e.lon, t: e.t, extra: e.comment}; });
+      d.aprs.forEach(function (e) {
+        if (isTracker(e.name)) return; // GPS trackers are never Pete's position
+        if (!aprs || e.t > aprs.t) aprs = {src: "aprs", label: e.name, lat: e.lat, lon: e.lon, t: e.t, extra: e.comment};
+      });
       aErr = null;
     } else aErr = d.aprsErr || "no reply";
     if (d.aprsTrack || d.aprsRoute) drawAprsTrack(d.aprsTrack, d.aprsRoute);
+    if (d.aprsTrack) aprsTracks = d.aprsTrack;
+    if (d.trackerRoute) trackerRoute = d.trackerRoute;
+    if (d.names) trackerNames = d.names;
     if (d.home && !homeMarker) { // Pete's home (location kept in the relay, not in this public page)
       homeMarker = L.marker(d.home, {zIndexOffset: -500, icon: L.divIcon({className: "pete",
         html: HOME_SVG.replace("<svg", '<svg width="34" height="34"'), iconSize: [34, 34], iconAnchor: [17, 17]})})
@@ -391,23 +485,46 @@ function tab(i) {
 }
 $("t0").onclick = function () { tab(0); };
 $("t1").onclick = function () { tab(1); };
-$("headline").onclick = function () {
+$("headline").onclick = function (e) {
   if (!best) return;
+  e.stopPropagation(); // opens the link only (doesn't expand the card)
   window.open(best.src === "garmin" ? MAPSHARE_PAGE : aprsMapUrl(), "_blank", "noopener");
 };
 /** aprs.fi map with the 24-hour track of every M0PTN suffix heard in the last 24 hours (newest one if none). */
 function aprsMapUrl() {
   var calls = [], newest = null;
   aprsList.forEach(function (e) {
+    if (isTracker(e.name)) return;
     if (!newest || e.t > newest.t) newest = e;
     if (Date.now() - e.t <= DAY) calls.push("a%2F" + e.name);
   });
   if (!calls.length) calls.push("a%2F" + (newest ? newest.name : CALLSIGN));
   return "https://aprs.fi/?call=" + calls.join("%2C") + "&timerange=86400&tail=86400";
 }
-$("refresh").onclick = refresh;
+$("refresh").onclick = function (e) { e.stopPropagation(); refresh(); };
 $("ver").onclick = function () { $("hist").style.display = "flex"; };
-$("infolink").onclick = function () { $("infobox").style.display = "flex"; };
+$("infolink").onclick = function () { buildInfo(); $("infobox").style.display = "flex"; };
+/** Every symbol the map can show, and the GPS trackers' names (names are changed in the Android app). */
+function buildInfo() {
+  function sym(kind) { return SVG[kind].replace("<svg", '<svg width="30" height="' + (kind === "radio" ? 36 : 35) + '"'); }
+  function row(ic, txt) { return '<div class="irow"><span class="ic">' + ic + '</span><span>' + txt + '</span></div>'; }
+  var h = '<div class="ihead" style="margin-top:0">PETE&#x27;S STATIONS AND SOURCES</div>' +
+    row(sym("gps"), "<b>Garmin inReach</b> – GPSMAP 66i") +
+    row(sym("ftx1"), "<b>M0PTN</b> – Yaesu FTX-1") +
+    row(sym("radio"), "<b>M0PTN-7</b> – Handheld") +
+    row(sym("truck"), "<b>M0PTN-9</b> – Ford Ranger") +
+    row(sym("pin"), "<b>Other M0PTN suffixes</b> – APRS") +
+    '<div class="ihead">GPS TRACKERS</div><p class="p">Shown separately from Pete. Names are set in the Android app.</p>';
+  for (var n = 1; n <= 4; n++) {
+    var nm = trackerNames["M0PTN-" + n];
+    h += row(trkSvg(n, 30, 35), "<b>M0PTN-" + n + "</b> – " + (nm ? esc(nm) : '<span style="color:var(--mut)">no name</span>'));
+  }
+  $("infolist").innerHTML = h;
+}
+// Bottom card: small to start with (more map); tap the triangle or the card to expand, tap ▼ to make it small again.
+function setOpen(open) { $("info").className = open ? "open" : ""; $("arrow").textContent = open ? "▼" : "▲"; }
+$("arrow").onclick = function (e) { e.stopPropagation(); setOpen($("info").className !== "open"); };
+document.querySelector("#info .card").onclick = function () { if ($("info").className !== "open") setOpen(true); };
 $("infoclose").onclick = $("infobox").onclick = function (e) { if (e.target === this) $("infobox").style.display = "none"; };
 $("histclose").onclick = $("hist").onclick = function (e) { if (e.target === this) $("hist").style.display = "none"; };
 
