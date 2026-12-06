@@ -38,6 +38,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.app.DatePickerDialog;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -78,6 +81,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -157,6 +161,13 @@ public class MainActivity extends Activity {
     TextView tvArrow;
     final List<View> cardExtra = new ArrayList<>(); // shown only when the bottom card is expanded
     boolean cardOpen;
+    // Log (permanent history from the relay's Google Sheet)
+    boolean logMode;
+    final List<Overlay> logOverlays = new ArrayList<>();
+    TextView tvLogBar;
+    String logWho = "Pete";
+    int logPeriod = 3; // 0 year, 1 month, 2 week, 3 day
+    final Calendar logDay = Calendar.getInstance();
     TextView tvHeadline, tvWhen, tvGarminRow, tvAprsRow, tvUpdate, tvStatus, tvWarn, tvMsgResult, tvLeft;
     View dotGarmin, dotAprs;
     EditText etFrom, etMsg;
@@ -308,10 +319,10 @@ public class MainActivity extends Activity {
 
     static int trackerNo(String label) { return label.charAt(label.length() - 1) - '0'; }
 
-    /** The tracker's name if it has been given one, otherwise its dash number ("-2"). */
+    /** The tracker's name if it has been given one, otherwise just its number ("2"). */
     String trackerName(String label) {
         String n = trackerNames.get(label);
-        return n != null && !n.isEmpty() ? n : "-" + trackerNo(label);
+        return n != null && !n.isEmpty() ? n : String.valueOf(trackerNo(label)); // default: just the number
     }
 
     LinearLayout.LayoutParams lp(int w, int h, int topDp) {
@@ -419,6 +430,13 @@ public class MainActivity extends Activity {
         });
         trackWeb.setVisibility(View.INVISIBLE);
         mapBox.addView(trackWeb, 0, new FrameLayout.LayoutParams(dp(360), dp(360)));
+        // Bar across the top of the map while a log is shown (tap to close it and go back to live)
+        tvLogBar = text(13, ACC_DARK, true);
+        tvLogBar.setBackgroundColor(0xF2F5A524);
+        tvLogBar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        tvLogBar.setVisibility(View.GONE);
+        tvLogBar.setOnClickListener(v -> closeLog());
+        mapBox.addView(tvLogBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         mapPage = mapBox;
         pages.addView(mapBox, new FrameLayout.LayoutParams(-1, -1));
 
@@ -542,6 +560,13 @@ public class MainActivity extends Activity {
         info.setOnClickListener(v -> showInfo());
         foot.addView(sep3);
         foot.addView(info);
+        TextView sep4 = text(13, MUT, false);
+        sep4.setText("   |   ");
+        TextView logLink = text(13, ACC, true);
+        logLink.setText(underline("Log"));
+        logLink.setOnClickListener(v -> showLogPicker());
+        foot.addView(sep4);
+        foot.addView(logLink);
         View fline = new View(this);
         fline.setBackgroundColor(LINE);
         root.addView(fline, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
@@ -981,6 +1006,7 @@ public class MainActivity extends Activity {
             map.getOverlays().addAll(insertAt, trackOverlays);
         }
         recolourRoute();
+        if (logMode) setLiveVisible(false);
         map.invalidate();
     }
 
@@ -1149,11 +1175,12 @@ public class MainActivity extends Activity {
             if (o instanceof Marker && ((Marker) o).getRelatedObject() instanceof Long)
                 ((Marker) o).setIcon(dotIcon(ageColourMs((Long) ((Marker) o).getRelatedObject())));
         }
+        if (logMode) setLiveVisible(false);
         map.invalidate();
     }
 
     /**
-     * Tracker symbol: white round pin with the dash number, ring and number in the tracker's colour
+     * Tracker symbol: white round pin with the tracker's number, ring and number in the tracker's colour
      * (same shape and size as Pete's symbols, 128 x 150 artwork at 52 dp wide). name != null: written above it.
      */
     Bitmap trackerBitmap(int n, String name) {
@@ -1211,9 +1238,9 @@ public class MainActivity extends Activity {
         Paint num = new Paint(Paint.ANTI_ALIAS_FLAG);
         num.setColor(txt);
         num.setTypeface(Typeface.DEFAULT_BOLD);
-        num.setTextSize(62);
+        num.setTextSize(76);
         num.setTextAlign(Paint.Align.CENTER);
-        c.drawText("-" + n, 64, 86, num);
+        c.drawText(String.valueOf(n), 64, 91, num); // just the number (no dash) - Pete 6 Dec 13:48
         return bm;
     }
 
@@ -1227,6 +1254,212 @@ public class MainActivity extends Activity {
             if (isTracker(k) && !v.isEmpty()) trackerNames.put(k, v);
         }
         redrawTrackers();
+    }
+
+    // ------------------------------------------------------------------ Log (app only)
+
+    /** "Log": pick whose positions (Pete or a GPS tracker), a period (year / month / week / day) and a date. */
+    void showLogPicker() {
+        if (RELAY_KEY == null || RELAY_KEY.isEmpty()) {
+            Toast.makeText(this, "The log isn't set up in this build.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), dp(8));
+        box.addView(infoHeading("Whose positions"));
+        RadioGroup whoGroup = new RadioGroup(this);
+        String[] whoIds = {"Pete", CALLSIGN + "-1", CALLSIGN + "-2", CALLSIGN + "-3", CALLSIGN + "-4"};
+        for (int i = 0; i < whoIds.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setTag(whoIds[i]);
+            rb.setTextColor(TX);
+            rb.setText(i == 0 ? "Pete (Garmin + APRS)"
+                    : whoIds[i] + " \u2013 GPS tracker" + (trackerNames.containsKey(whoIds[i]) ? " (" + trackerNames.get(whoIds[i]) + ")" : ""));
+            whoGroup.addView(rb);
+            if (whoIds[i].equals(logWho)) rb.setChecked(true);
+        }
+        box.addView(whoGroup);
+        TextView h2 = infoHeading("Period");
+        h2.setPadding(0, dp(12), 0, 0);
+        box.addView(h2);
+        RadioGroup perGroup = new RadioGroup(this);
+        perGroup.setOrientation(RadioGroup.HORIZONTAL);
+        String[] pers = {"Year", "Month", "Week", "Day"};
+        for (int i = 0; i < 4; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setTag(i);
+            rb.setTextColor(TX);
+            rb.setText(pers[i]);
+            perGroup.addView(rb);
+            if (i == logPeriod) rb.setChecked(true);
+        }
+        box.addView(perGroup);
+        TextView h3 = infoHeading("Date");
+        h3.setPadding(0, dp(12), 0, 0);
+        box.addView(h3);
+        Calendar pick = (Calendar) logDay.clone();
+        Button dateBtn = button(new SimpleDateFormat("EEE d MMM yyyy", Locale.UK).format(pick.getTime()), false);
+        dateBtn.setOnClickListener(v -> new DatePickerDialog(this, (dp, y, m, d) -> {
+            pick.set(y, m, d);
+            dateBtn.setText(new SimpleDateFormat("EEE d MMM yyyy", Locale.UK).format(pick.getTime()));
+        }, pick.get(Calendar.YEAR), pick.get(Calendar.MONTH), pick.get(Calendar.DAY_OF_MONTH)).show());
+        box.addView(dateBtn, lp(-2, -2, 4));
+        TextView note = text(12, MUT, false);
+        note.setText("The whole year, month, week (Monday to Sunday) or day that contains this date.");
+        note.setPadding(0, dp(4), 0, 0);
+        box.addView(note);
+        TextView status = text(13, MUT, false);
+        status.setPadding(0, dp(8), 0, 0);
+        box.addView(status);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Log")
+                .setView(sv)
+                .setPositiveButton("Show", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dlg.setOnShowListener(di -> dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            View w = whoGroup.findViewById(whoGroup.getCheckedRadioButtonId());
+            View pr = perGroup.findViewById(perGroup.getCheckedRadioButtonId());
+            if (w == null || pr == null) { status.setText("Pick whose positions and a period."); return; }
+            logWho = (String) w.getTag();
+            logPeriod = (Integer) pr.getTag();
+            logDay.setTimeInMillis(pick.getTimeInMillis());
+            loadLog(status, dlg);
+        }));
+        dlg.show();
+    }
+
+    /** Start (inclusive) and end (exclusive) of the chosen period, plus its label, in the phone's time zone. */
+    Object[] logRange() {
+        Calendar a = (Calendar) logDay.clone();
+        a.set(Calendar.HOUR_OF_DAY, 0);
+        a.set(Calendar.MINUTE, 0);
+        a.set(Calendar.SECOND, 0);
+        a.set(Calendar.MILLISECOND, 0);
+        String label;
+        if (logPeriod == 0) a.set(Calendar.DAY_OF_YEAR, 1);
+        else if (logPeriod == 1) a.set(Calendar.DAY_OF_MONTH, 1);
+        else if (logPeriod == 2) { // back to Monday
+            int back = (a.get(Calendar.DAY_OF_WEEK) + 5) % 7;
+            a.add(Calendar.DAY_OF_MONTH, -back);
+        }
+        Calendar b = (Calendar) a.clone();
+        if (logPeriod == 0) { b.add(Calendar.YEAR, 1); label = new SimpleDateFormat("yyyy", Locale.UK).format(a.getTime()); }
+        else if (logPeriod == 1) { b.add(Calendar.MONTH, 1); label = new SimpleDateFormat("MMMM yyyy", Locale.UK).format(a.getTime()); }
+        else if (logPeriod == 2) { b.add(Calendar.DAY_OF_MONTH, 7); label = "Week of " + new SimpleDateFormat("EEE d MMM yyyy", Locale.UK).format(a.getTime()); }
+        else { b.add(Calendar.DAY_OF_MONTH, 1); label = new SimpleDateFormat("EEE d MMM yyyy", Locale.UK).format(a.getTime()); }
+        return new Object[]{a.getTimeInMillis(), b.getTimeInMillis(), label};
+    }
+
+    void loadLog(TextView status, AlertDialog dlg) {
+        Object[] r = logRange();
+        final long from = (Long) r[0], to = (Long) r[1];
+        final String label = (String) r[2], who = logWho;
+        status.setTextColor(MUT);
+        status.setText("Loading\u2026");
+        pool.execute(() -> {
+            String err = null;
+            JSONArray pts = null;
+            try {
+                JSONObject req = new JSONObject();
+                req.put("action", "log");
+                req.put("key", RELAY_KEY);
+                req.put("who", who);
+                req.put("from", from);
+                req.put("to", to);
+                JSONObject o = postRelay(req);
+                if (!o.optBoolean("ok", false)) throw new Exception(o.optString("error", "couldn't read the log"));
+                pts = o.optJSONArray("points");
+                if (pts == null) pts = new JSONArray();
+            } catch (Exception e) { err = shortErr(e); }
+            final String fe = err;
+            final JSONArray fp = pts;
+            ui.post(() -> {
+                if (fe != null) { status.setTextColor(BAD); status.setText("Couldn't load the log \u2013 " + fe); return; }
+                if (fp.length() == 0) { status.setTextColor(MUT); status.setText("Nothing logged for " + label + "."); return; }
+                dlg.dismiss();
+                showLog(fp, who, label);
+            });
+        });
+    }
+
+    /** Draws a logged period on the map (live positions hidden until the log bar is tapped). */
+    void showLog(JSONArray pts, String who, String label) {
+        clearLogOverlays();
+        boolean pete = "Pete".equals(who);
+        int col = pete ? ACC : TRK_COL[trackerNo(who) - 1];
+        String whoText = pete ? "Pete" : trackerName(who);
+        List<GeoPoint> gps = new ArrayList<>();
+        for (int i = 0; i < pts.length(); i++) {
+            JSONArray p = pts.optJSONArray(i);
+            if (p != null) gps.add(new GeoPoint(p.optDouble(0), p.optDouble(1)));
+        }
+        if (gps.isEmpty()) return;
+        if (gps.size() > 1) {
+            Polyline pl = new Polyline(map);
+            pl.setPoints(gps);
+            pl.getOutlinePaint().setStrokeWidth(dp(3));
+            pl.getOutlinePaint().setColor(col);
+            pl.setInfoWindow(null);
+            logOverlays.add(pl);
+            logOverlays.add(new ArrowOverlay(pl));
+        }
+        boolean dots = gps.size() <= 1500; // a whole year can be thousands of points: line and arrows only
+        if (dots) {
+            Drawable icon = dotIcon(col);
+            for (int i = 0; i < pts.length(); i++) {
+                JSONArray p = pts.optJSONArray(i);
+                if (p == null) continue;
+                long t = p.optLong(2);
+                String src = p.optString(3, ""), st = p.optString(4, "");
+                String title = pete ? ("Garmin".equals(src) ? "Garmin inReach" : "APRS" + (st.isEmpty() ? "" : " " + st)) : whoText;
+                Marker m = routePoint(new GeoPoint(p.optDouble(0), p.optDouble(1)), icon, title, t);
+                m.setSnippet(fmtTime(t));
+                logOverlays.add(m);
+            }
+        }
+        logMode = true;
+        setLiveVisible(false);
+        map.getOverlays().addAll(logOverlays);
+        tvLogBar.setText("LOG \u00b7 " + whoText + " \u00b7 " + label + " \u00b7 " + gps.size() + " position"
+                + (gps.size() == 1 ? "" : "s") + (dots ? "" : " (line only)") + "      \u2715 Close");
+        tvLogBar.setVisibility(View.VISIBLE);
+        showTab(0);
+        final List<GeoPoint> fit = gps;
+        map.post(() -> {
+            if (fit.size() == 1) { map.getController().setZoom(15.0); map.getController().setCenter(fit.get(0)); }
+            else map.zoomToBoundingBox(org.osmdroid.util.BoundingBox.fromGeoPointsSafe(fit), true, dp(48));
+        });
+        map.invalidate();
+    }
+
+    void clearLogOverlays() {
+        org.osmdroid.views.overlay.infowindow.InfoWindow.closeAllInfoWindowsOn(map);
+        map.getOverlays().removeAll(logOverlays);
+        logOverlays.clear();
+    }
+
+    /** Back to live: log removed, Pete's and the trackers' live positions shown again. */
+    void closeLog() {
+        clearLogOverlays();
+        logMode = false;
+        tvLogBar.setVisibility(View.GONE);
+        setLiveVisible(true);
+        if (best != null) map.getController().animateTo(new GeoPoint(best.lat, best.lon));
+        map.invalidate();
+    }
+
+    /** Shows or hides the live route, trackers and Pete's symbol (home and the phone's own position stay). */
+    void setLiveVisible(boolean v) {
+        for (Overlay o : trackOverlays) o.setEnabled(v);
+        for (Overlay o : trackerOverlays) o.setEnabled(v);
+        if (marker != null) marker.setEnabled(v);
+        if (!v) org.osmdroid.views.overlay.infowindow.InfoWindow.closeAllInfoWindowsOn(map);
     }
 
     // ------------------------------------------------------------------ Message Pete (Garmin MapShare)
@@ -1369,7 +1602,7 @@ public class MainActivity extends Activity {
             call.setText(label);
             call.setPadding(dp(8), 0, dp(8), 0);
             row.addView(call);
-            EditText et = field("-" + (i + 1), false);
+            EditText et = field(String.valueOf(i + 1), false);
             et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
             et.setFilters(new android.text.InputFilter[]{ new android.text.InputFilter.LengthFilter(NAME_MAX) });
             et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -1791,7 +2024,8 @@ public class MainActivity extends Activity {
             map.getController().setZoom(14.0);
             centredOnce = true;
         }
-        map.getController().animateTo(gp);
+        if (!logMode) map.getController().animateTo(gp); // don't move the map away from a log being looked at
+        else marker.setEnabled(false);
         recolourRoute();
         map.invalidate();
         updateDistance();
