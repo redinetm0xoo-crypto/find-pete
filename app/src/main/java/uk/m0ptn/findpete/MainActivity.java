@@ -12,6 +12,7 @@ import android.widget.Toast;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.location.Location;
 import android.graphics.Color;
 import android.graphics.Outline;
@@ -104,6 +105,8 @@ public class MainActivity extends Activity {
     static final String DEFAULT_FROM = "+447702012482"; // reply number pre-filled in the Message Pete box
     static final int MAX_MESSAGE = 160;              // limit shown on the MapShare form
     static final long TWO_HOURS_MS = 2 * 60 * 60 * 1000L;
+    static final long TWELVE_HOURS_MS = 12 * 60 * 60 * 1000L;
+    static final int AGE_MID = 0xFFF97316; // orange: 2-12 hours old (green = under 2 h, red = over 12 h)
     // Pete's home "lat,lon" - injected at build time from the HOME_LOCATION repo secret (kept out of the public source).
     static final String HOME_LOCATION = BuildConfig.HOME_LOCATION;
     static final int REQ_LOCATION = 42;
@@ -125,7 +128,7 @@ public class MainActivity extends Activity {
 
     MapView map;
     Marker marker;
-    int markerRes;
+    int markerRes, markerRing;
     MyLocationNewOverlay myLocation;
     WebView trackWeb;                                // hidden aprs.fi page used only to read the APRS route
     final List<Overlay> trackOverlays = new ArrayList<>();         // APRS route (green)
@@ -232,17 +235,6 @@ public class MainActivity extends Activity {
         return g;
     }
 
-    /** Short coloured line used as a map key next to the Garmin / APRS status rows. */
-    View keyLine(int colour) {
-        View v = new View(this);
-        v.setBackground(rounded(colour, 2, 0));
-        return v;
-    }
-    LinearLayout.LayoutParams keyLineParams() {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(14), dp(3));
-        p.leftMargin = dp(7);
-        return p;
-    }
 
     Button button(String label, boolean primary) {
         Button b = new Button(this);
@@ -431,7 +423,6 @@ public class MainActivity extends Activity {
         dotGarmin = dot();
         tvGarminRow = text(13, MUT, false);
         r1.addView(dotGarmin, new LinearLayout.LayoutParams(dp(9), dp(9)));
-        r1.addView(keyLine(GARMIN_COL), keyLineParams()); // key: blue = Garmin track
         r1.addView(tvGarminRow, new LinearLayout.LayoutParams(0, -2, 1f));
         tvGarminRow.setPadding(dp(8), 0, 0, 0);
         card.addView(r1, lp(-1, -2, 8));
@@ -440,10 +431,26 @@ public class MainActivity extends Activity {
         dotAprs = dot();
         tvAprsRow = text(13, MUT, false);
         r2.addView(dotAprs, new LinearLayout.LayoutParams(dp(9), dp(9)));
-        r2.addView(keyLine(APRS_COL), keyLineParams()); // key: green = APRS route
         r2.addView(tvAprsRow, new LinearLayout.LayoutParams(0, -2, 1f));
         tvAprsRow.setPadding(dp(8), 0, 0, 0);
         card.addView(r2, lp(-1, -2, 4));
+        // Colour key for the status dots, map points, route line and the ring round Pete's symbol
+        LinearLayout key = new LinearLayout(this);
+        key.setGravity(Gravity.CENTER_VERTICAL);
+        int[] kc = {GOOD, AGE_MID, BAD};
+        String[] kt = {"under 2 h", "2\u201312 h", "over 12 h"};
+        for (int i = 0; i < 3; i++) {
+            View kd = dot();
+            setDot(kd, kc[i]);
+            LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(dp(9), dp(9));
+            if (i > 0) kp.leftMargin = dp(14);
+            key.addView(kd, kp);
+            TextView kl = text(12, MUT, false);
+            kl.setText(kt[i]);
+            kl.setPadding(dp(6), 0, 0, 0);
+            key.addView(kl);
+        }
+        card.addView(key, lp(-1, -2, 6));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         btnRefresh = button("Refresh", false);
@@ -489,6 +496,13 @@ public class MainActivity extends Activity {
         foot.addView(ver);
         foot.addView(sep2);
         foot.addView(upd);
+        TextView sep3 = text(13, MUT, false);
+        sep3.setText("   |   ");
+        TextView info = text(13, ACC, true);
+        info.setText(underline("Info"));
+        info.setOnClickListener(v -> showInfo());
+        foot.addView(sep3);
+        foot.addView(info);
         View fline = new View(this);
         fline.setBackgroundColor(LINE);
         root.addView(fline, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
@@ -761,7 +775,7 @@ public class MainActivity extends Activity {
     Marker routePoint(GeoPoint gp, Drawable icon, String title, long timeMs) {
         Marker d = new Marker(map);
         d.setPosition(gp);
-        d.setIcon(icon);
+        if (icon != null) d.setIcon(icon);
         d.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER);
         d.setInfoWindowAnchor(Marker.ANCHOR_CENTER, 0f);
         d.setTitle(title);
@@ -774,89 +788,114 @@ public class MainActivity extends Activity {
         return d;
     }
 
-    /** Blue dots joined by a line for every Garmin inReach point from the last 24 hours. */
+    /** One point of Pete's combined route (Garmin and APRS together). */
+    static class RoutePt {
+        final double lat, lon;
+        final long t;
+        final String src;
+        RoutePt(double lat, double lon, long t, String src) { this.lat = lat; this.lon = lon; this.t = t; this.src = src; }
+    }
+    List<RoutePt> garminPts = new ArrayList<>(), aprsPts = new ArrayList<>();
+
+    /** Garmin inReach points from the last 24 hours (go into the one combined route). */
     void drawGarminTrack(List<Fix> pts) {
-        map.getOverlays().removeAll(garminOverlays);
-        garminOverlays.clear();
-        List<GeoPoint> gps = new ArrayList<>();
-        List<Long> gtimes = new ArrayList<>(); // ms, one per point (for the tap pop-up)
-        for (Fix f : pts) {
-            GeoPoint gp = new GeoPoint(f.lat, f.lon);
-            if (!gps.isEmpty() && gps.get(gps.size() - 1).equals(gp)) {
-                gtimes.set(gtimes.size() - 1, f.timeMs);
-                continue;
-            }
-            gps.add(gp);
-            gtimes.add(f.timeMs);
-        }
-        if (!gps.isEmpty()) {
-            if (gps.size() > 1) {
-                Polyline pl = new Polyline(map);
-                pl.setPoints(gps);
-                pl.getOutlinePaint().setColor(GARMIN_COL);
-                pl.getOutlinePaint().setStrokeWidth(dp(3));
-                pl.setInfoWindow(null);
-                garminOverlays.add(pl);
-            }
-            Drawable dotIcon = new android.graphics.drawable.BitmapDrawable(getResources(), routeDot(GARMIN_COL));
-            for (int k = 0; k < gps.size(); k++) {
-                garminOverlays.add(routePoint(gps.get(k), dotIcon, "Garmin inReach position", gtimes.get(k)));
-            }
-            int insertAt = marker == null ? map.getOverlays().size() : Math.max(0, map.getOverlays().indexOf(marker));
-            map.getOverlays().addAll(insertAt, garminOverlays);
-        }
-        map.invalidate();
+        List<RoutePt> l = new ArrayList<>();
+        for (Fix f : pts) l.add(new RoutePt(f.lat, f.lon, f.timeMs, "Garmin inReach position"));
+        garminPts = l;
+        redrawRoute();
     }
 
     void clearTrack() {
-        map.getOverlays().removeAll(trackOverlays);
-        trackOverlays.clear();
-        map.invalidate();
+        aprsPts = new ArrayList<>();
+        redrawRoute();
     }
 
     /** Dots joined by lines for every APRS route point from the last 24 hours. */
+    /** APRS route read from aprs.fi (all stations): points go into the one combined route. */
     void drawTrack(JSONArray lines) throws Exception {
-        clearTrack();
         long cutoff = (System.currentTimeMillis() - DAY_MS) / 1000;
-        Drawable dotIcon = new android.graphics.drawable.BitmapDrawable(getResources(), routeDot(APRS_COL));
-        int insertAt = Math.max(0, map.getOverlays().indexOf(marker)); // below Pete's marker
-        if (marker == null) insertAt = map.getOverlays().size();
+        List<RoutePt> l = new ArrayList<>();
         for (int i = 0; i < lines.length(); i++) {
             JSONArray line = lines.getJSONArray(i);
-            List<GeoPoint> pts = new ArrayList<>();
-            List<Long> times = new ArrayList<>(); // seconds, one per point (for the tap pop-up)
             for (int j = 0; j < line.length(); j++) {
                 JSONArray p = line.getJSONArray(j);
                 long t = p.optLong(2, 0);
-                GeoPoint gp = new GeoPoint(p.getDouble(0), p.getDouble(1));
-                if (t == 0) { // the station's own symbol has no time: keep it only if it is a recent APRS fix
-                    boolean recent = false;
-                    for (Fix f : aprsAll) if (Math.abs(f.lat - gp.getLatitude()) < 1e-4 && Math.abs(f.lon - gp.getLongitude()) < 1e-4
-                            && f.timeMs / 1000 >= cutoff) { recent = true; t = f.timeMs / 1000; }
-                    if (!recent) continue;
+                double lat = p.getDouble(0), lon = p.getDouble(1);
+                if (t == 0) { // the station's own symbol has no time: use the matching recent APRS fix
+                    for (Fix f : aprsAll) if (Math.abs(f.lat - lat) < 1e-4 && Math.abs(f.lon - lon) < 1e-4
+                            && f.timeMs / 1000 >= cutoff) t = Math.max(t, f.timeMs / 1000);
+                    if (t == 0) continue;
                 } else if (t < cutoff) continue;
-                if (!pts.isEmpty() && pts.get(pts.size() - 1).equals(gp)) {
-                    times.set(times.size() - 1, Math.max(times.get(times.size() - 1), t));
-                    continue;
-                }
-                pts.add(gp);
-                times.add(t);
+                l.add(new RoutePt(lat, lon, t * 1000L, "APRS position"));
             }
-            if (pts.isEmpty()) continue;
+        }
+        aprsPts = l;
+        redrawRoute();
+    }
+
+    /**
+     * One route for both sources: every point from the last 24 hours in time order, joined by one line.
+     * Each point is coloured by its own age; the line by the age of the latest known position.
+     */
+    void redrawRoute() {
+        map.getOverlays().removeAll(trackOverlays);
+        trackOverlays.clear();
+        long cutoff = System.currentTimeMillis() - DAY_MS;
+        List<RoutePt> all = new ArrayList<>();
+        for (RoutePt p : garminPts) if (p.t >= cutoff) all.add(p);
+        for (RoutePt p : aprsPts) if (p.t >= cutoff) all.add(p);
+        java.util.Collections.sort(all, (x, y) -> Long.compare(x.t, y.t));
+        List<RoutePt> pts = new ArrayList<>();
+        for (RoutePt p : all) { // same place twice in a row: keep the later one
+            RoutePt last = pts.isEmpty() ? null : pts.get(pts.size() - 1);
+            if (last != null && Math.abs(last.lat - p.lat) < 1e-6 && Math.abs(last.lon - p.lon) < 1e-6) pts.set(pts.size() - 1, p);
+            else pts.add(p);
+        }
+        if (!pts.isEmpty()) {
             if (pts.size() > 1) {
+                List<GeoPoint> gps = new ArrayList<>();
+                for (RoutePt p : pts) gps.add(new GeoPoint(p.lat, p.lon));
                 Polyline pl = new Polyline(map);
-                pl.setPoints(pts);
-                pl.getOutlinePaint().setColor(APRS_COL);
+                pl.setPoints(gps);
                 pl.getOutlinePaint().setStrokeWidth(dp(3));
                 pl.setInfoWindow(null);
                 trackOverlays.add(pl);
             }
-            for (int k = 0; k < pts.size(); k++) {
-                trackOverlays.add(routePoint(pts.get(k), dotIcon, "APRS position", times.get(k) * 1000L));
+            for (RoutePt p : pts) {
+                Marker d = routePoint(new GeoPoint(p.lat, p.lon), null, p.src, p.t);
+                d.setRelatedObject(p.t);
+                trackOverlays.add(d);
+            }
+            int insertAt = marker == null ? map.getOverlays().size() : Math.max(0, map.getOverlays().indexOf(marker));
+            map.getOverlays().addAll(insertAt, trackOverlays);
+        }
+        recolourRoute();
+        map.invalidate();
+    }
+
+    /** Re-applies the age colours (they change as time passes): points by own age, line by the latest position. */
+    void recolourRoute() {
+        long latest = best != null ? best.timeMs : 0;
+        for (Overlay o : trackOverlays) {
+            if (o instanceof Marker && ((Marker) o).getRelatedObject() instanceof Long) {
+                long t = (Long) ((Marker) o).getRelatedObject();
+                latest = Math.max(latest, t);
+                ((Marker) o).setIcon(dotIcon(ageColourMs(t)));
             }
         }
-        map.getOverlays().addAll(insertAt, trackOverlays);
-        map.invalidate();
+        for (Overlay o : trackOverlays) {
+            if (o instanceof Polyline) ((Polyline) o).getOutlinePaint().setColor(ageColourMs(latest));
+        }
+    }
+
+    final java.util.Map<Integer, Drawable> dotIcons = new java.util.HashMap<>();
+    Drawable dotIcon(int colour) {
+        Drawable d = dotIcons.get(colour);
+        if (d == null) {
+            d = new android.graphics.drawable.BitmapDrawable(getResources(), routeDot(colour));
+            dotIcons.put(colour, d);
+        }
+        return d;
     }
 
     Bitmap routeDot(int colour) {
@@ -973,6 +1012,21 @@ public class MainActivity extends Activity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception ignored) { }
+    }
+
+    /** "Info": Pete's APRS stations. */
+    void showInfo() {
+        TextView t = text(14, TX, false);
+        t.setText("Pete's APRS stations\n\n"
+                + "M0PTN \u2013 Yaesu FTX-1\n"
+                + "M0PTN-7 \u2013 Handheld\n"
+                + "M0PTN-9 \u2013 Ford Ranger");
+        t.setPadding(dp(20), dp(12), dp(20), dp(12));
+        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                .setTitle("Info")
+                .setView(t)
+                .setPositiveButton("Back", null)
+                .show();
     }
 
     void showHistory() {
@@ -1199,16 +1253,22 @@ public class MainActivity extends Activity {
     /** Green = within 2 h, amber = 2-24 h, red = older than 24 h or the latest check failed / nothing found. */
     int ageColour(Fix f, String err) {
         if (f == null || err != null) return BAD;
-        long age = System.currentTimeMillis() - f.timeMs;
+        return ageColourMs(f.timeMs);
+    }
+
+    /** Colour by age: green under 2 hours, orange 2-12 hours, red over 12 hours. */
+    int ageColourMs(long timeMs) {
+        long age = System.currentTimeMillis() - timeMs;
         if (age <= TWO_HOURS_MS) return GOOD;
-        if (age <= DAY_MS) return ACC;
+        if (age <= TWELVE_HOURS_MS) return AGE_MID;
         return BAD;
     }
 
     int markerFor(Fix f) {
         if (!"APRS".equals(f.source)) return R.drawable.marker_gps;   // Garmin inReach GPSMAP 66i
         if (f.label.endsWith("-7")) return R.drawable.marker_radio;    // AnyTone handheld
-        if (f.label.endsWith("-9")) return R.drawable.marker_truck;    // Pete's black pickup
+        if (f.label.endsWith("-9")) return R.drawable.marker_truck;    // Pete's Ford Ranger
+        if (f.label.equals(CALLSIGN)) return R.drawable.marker_ftx1;   // M0PTN (-0): Yaesu FTX-1
         return R.drawable.marker_pin;
     }
 
@@ -1250,12 +1310,13 @@ public class MainActivity extends Activity {
             map.getOverlays().add(marker);
         }
         int res = markerFor(b);
-        if (res != markerRes) {
-            Drawable d = getDrawable(res);
-            marker.setIcon(d);
+        int ring = ageColourMs(b.timeMs); // ring round Pete's symbol: green / orange / red by age
+        if (res != markerRes || ring != markerRing) {
+            marker.setIcon(markerIcon(res, ring));
             // pin tip: radio marker is taller (long antenna), others 146/150
             marker.setAnchor(Marker.ANCHOR_CENTER, res == R.drawable.marker_radio ? 192f / 196f : 146f / 150f);
             markerRes = res;
+            markerRing = ring;
         }
         marker.setPosition(gp);
         marker.setTitle("Pete \u2013 " + who);
@@ -1265,8 +1326,37 @@ public class MainActivity extends Activity {
             centredOnce = true;
         }
         map.getController().animateTo(gp);
+        recolourRoute();
         map.invalidate();
         updateDistance();
+    }
+
+    /** Pete's symbol with its ring (and pin point) redrawn in the age colour. */
+    Drawable markerIcon(int res, int colour) {
+        Drawable d = getDrawable(res);
+        int w = d.getIntrinsicWidth(), h = d.getIntrinsicHeight();
+        Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bm);
+        d.setBounds(0, 0, w, h);
+        d.draw(c);
+        float s = w / 128f, oy = res == R.drawable.marker_radio ? 46f : 0f; // radio artwork sits 46 lower (long antenna)
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(5 * s);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        p.setColor(colour);
+        Path circle = new Path();
+        circle.addCircle(64 * s, (64 + oy) * s, 60 * s, Path.Direction.CW);
+        Path tip = new Path();
+        tip.moveTo(50 * s, (120 + oy) * s);
+        tip.lineTo(64 * s, (146 + oy) * s);
+        tip.lineTo(78 * s, (120 + oy) * s);
+        c.save();
+        c.clipOutPath(circle); // the pin point only outside the circle, as in the artwork
+        c.drawPath(tip, p);
+        c.restore();
+        c.drawPath(circle, p);
+        return new android.graphics.drawable.BitmapDrawable(getResources(), bm);
     }
 
     // ------------------------------------------------------------------ Update check
