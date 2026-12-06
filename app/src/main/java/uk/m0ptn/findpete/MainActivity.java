@@ -13,6 +13,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.location.Location;
 import android.graphics.Color;
 import android.graphics.Outline;
@@ -111,6 +112,12 @@ public class MainActivity extends Activity {
     static final String HOME_LOCATION = BuildConfig.HOME_LOCATION;
     static final int REQ_LOCATION = 42;
     static final long TRACK_REFRESH_MS = 5 * 60 * 1000L; // re-read the APRS route from aprs.fi at most every 5 min
+    // Key that lets this app save GPS tracker names on the relay (RELAY_KEY repo secret; kept out of the public source).
+    static final String RELAY_KEY = BuildConfig.RELAY_KEY;
+    // GPS trackers M0PTN-1 .. M0PTN-4 (given to other people): kept completely separate from Pete's own position.
+    static final int[] TRK_COL = {0xFFA855F7, 0xFF3B82F6, 0xFFFACC15, 0xFF06B6D4}; // purple, blue, yellow, turquoise
+    static final int[] TRK_TXT = {0xFF6B21A8, 0xFF1D4ED8, 0xFFA16207, 0xFF0E7490}; // darker shade for the number
+    static final int NAME_MAX = 10;
 
     // ---- M0XOO app colours ----
     static final int BG = 0xFF0B1220, CARD = 0xFF131C2E, HDR = 0xFF0F1A30, LINE = 0xFF24314A,
@@ -140,7 +147,15 @@ public class MainActivity extends Activity {
     TextView[] tabs = new TextView[2];
     View[] tabBars = new View[2];
     int currentTab;
-    List<Fix> aprsAll = new ArrayList<>();   // latest fix of every APRS suffix found
+    List<Fix> aprsAll = new ArrayList<>();   // latest fix of every APRS suffix found (GPS trackers included)
+    final java.util.Map<String, String> trackerNames = new java.util.HashMap<>(); // "M0PTN-2" -> "Dave" (from the relay)
+    final java.util.Map<String, List<RoutePt>> trackerPts = new java.util.HashMap<>(); // each tracker's 24 h route
+    final List<Overlay> trackerOverlays = new ArrayList<>();
+    String trackerSig = "";
+    View cardArrowRow;
+    TextView tvArrow;
+    final List<View> cardExtra = new ArrayList<>(); // shown only when the bottom card is expanded
+    boolean cardOpen;
     TextView tvHeadline, tvWhen, tvGarminRow, tvAprsRow, tvUpdate, tvStatus, tvWarn, tvMsgResult, tvLeft;
     View dotGarmin, dotAprs;
     EditText etFrom, etMsg;
@@ -281,6 +296,23 @@ public class MainActivity extends Activity {
 
     void setDot(View v, int color) { ((GradientDrawable) v.getBackground()).setColor(color); }
 
+    float sp(float v) {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, getResources().getDisplayMetrics());
+    }
+
+    /** M0PTN-1 .. M0PTN-4 are GPS trackers. */
+    static boolean isTracker(String label) {
+        return label != null && label.matches(CALLSIGN + "-[1-4]");
+    }
+
+    static int trackerNo(String label) { return label.charAt(label.length() - 1) - '0'; }
+
+    /** The tracker's name if it has been given one, otherwise its dash number ("-2"). */
+    String trackerName(String label) {
+        String n = trackerNames.get(label);
+        return n != null && !n.isEmpty() ? n : "-" + trackerNo(label);
+    }
+
     LinearLayout.LayoutParams lp(int w, int h, int topDp) {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
         p.topMargin = dp(topDp);
@@ -382,7 +414,7 @@ public class MainActivity extends Activity {
         trackWeb.getSettings().setJavaScriptEnabled(true);
         trackWeb.getSettings().setDomStorageEnabled(true);
         trackWeb.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView view, String url) { readTrack(0); }
+            @Override public void onPageFinished(WebView view, String url) { readTrack(0, trackSeq); }
         });
         trackWeb.setVisibility(View.INVISIBLE);
         mapBox.addView(trackWeb, 0, new FrameLayout.LayoutParams(dp(360), dp(360)));
@@ -402,7 +434,16 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(rounded(CARD, 12, LINE));
-        card.setPadding(dp(14), dp(10), dp(14), dp(10));
+        card.setPadding(dp(14), dp(2), dp(14), dp(10));
+        // Up / down triangle at the top: the card starts small (more map); tap the triangle or the card to expand,
+        // tap the down triangle to make it small again.
+        tvArrow = text(13, MUT, false);
+        tvArrow.setGravity(Gravity.CENTER);
+        tvArrow.setPadding(0, dp(2), 0, dp(4));
+        tvArrow.setOnClickListener(v -> setCardOpen(!cardOpen));
+        cardArrowRow = tvArrow;
+        card.addView(tvArrow, new LinearLayout.LayoutParams(-1, -2));
+        card.setOnClickListener(v -> { if (!cardOpen) setCardOpen(true); });
         tvHeadline = text(17, TX, true);
         tvHeadline.setText("Looking for Pete…");
         tvHeadline.setOnClickListener(v -> {
@@ -426,6 +467,7 @@ public class MainActivity extends Activity {
         r1.addView(tvGarminRow, new LinearLayout.LayoutParams(0, -2, 1f));
         tvGarminRow.setPadding(dp(8), 0, 0, 0);
         card.addView(r1, lp(-1, -2, 8));
+        cardExtra.add(r1);
         LinearLayout r2 = new LinearLayout(this);
         r2.setGravity(Gravity.CENTER_VERTICAL);
         dotAprs = dot();
@@ -434,6 +476,7 @@ public class MainActivity extends Activity {
         r2.addView(tvAprsRow, new LinearLayout.LayoutParams(0, -2, 1f));
         tvAprsRow.setPadding(dp(8), 0, 0, 0);
         card.addView(r2, lp(-1, -2, 4));
+        cardExtra.add(r2);
         // Colour key for the status dots, map points, route line and the ring round Pete's symbol
         LinearLayout key = new LinearLayout(this);
         key.setGravity(Gravity.CENTER_VERTICAL);
@@ -451,6 +494,7 @@ public class MainActivity extends Activity {
             key.addView(kl);
         }
         card.addView(key, lp(-1, -2, 6));
+        cardExtra.add(key);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         btnRefresh = button("Refresh", false);
@@ -468,6 +512,7 @@ public class MainActivity extends Activity {
         infoWrap.addView(card, new LinearLayout.LayoutParams(-1, -2));
         infoCard = infoWrap;
         root.addView(infoWrap, new LinearLayout.LayoutParams(-1, -2));
+        setCardOpen(false);
 
         // Footer: "Built by M0PTN  |  v1.x  |  Update"
         LinearLayout foot = new LinearLayout(this);
@@ -512,6 +557,13 @@ public class MainActivity extends Activity {
         showTab(0);
         addHomeMarker();
         setUpMyLocation();
+    }
+
+    /** Small card (headline, time, coordinates, Refresh) or full card (plus status rows and colour key). */
+    void setCardOpen(boolean open) {
+        cardOpen = open;
+        for (View v : cardExtra) v.setVisibility(open ? View.VISIBLE : View.GONE);
+        tvArrow.setText(open ? "\u25BC" : "\u25B2");
     }
 
     // ------------------------------------------------------------------ Home + phone location
@@ -684,6 +736,7 @@ public class MainActivity extends Activity {
         long cutoff = System.currentTimeMillis() - DAY_MS;
         Fix newest = null;
         for (Fix f : aprsAll) {
+            if (isTracker(f.label)) continue; // GPS trackers are not Pete
             if (newest == null || f.timeMs > newest.timeMs) newest = f;
             if (f.timeMs < cutoff) continue;
             if (calls.length() > 0) calls.append("%2C");
@@ -713,62 +766,132 @@ public class MainActivity extends Activity {
             + "lines.push(a.map(function(p){var t=0;for(var i=0;i<pts.length;i++){if(Math.abs(pts[i][0]-p.lat)<1e-6&&Math.abs(pts[i][1]-p.lng)<1e-6){t=Math.max(t,pts[i][2]);}}return[p.lat,p.lng,t];}));}});"
             + "if(!lines.length&&!pts.length)return null;return JSON.stringify(lines);})()";
 
-    /** Reloads the hidden aprs.fi page (24 h, recently heard suffixes only) at most every 5 minutes. */
+    // One aprs.fi page load per job: Pete's own stations together, then each GPS tracker on its own,
+    // so every tracker's route stays separate from Pete's and from the other trackers.
+    final List<String[]> trackJobs = new ArrayList<>(); // {"" = Pete or tracker label, aprs.fi url}
+    int trackJob, trackSeq, trackDoneSeq = -1;
+    String cyclePete;
+    JSONObject cycleTrackers = new JSONObject();
+
+    static String aprsTrackUrl(String calls) {
+        return "https://aprs.fi/?call=" + calls + "&timerange=86400&tail=86400";
+    }
+
+    /** Re-reads the routes from the hidden aprs.fi page (24 h, recently heard suffixes only) at most every 5 minutes. */
     void maybeLoadTrack() {
         if (trackWeb == null || trackLoading) return;
         if (System.currentTimeMillis() - lastTrackLoadMs < TRACK_REFRESH_MS) return;
         StringBuilder calls = new StringBuilder();
         long cutoff = System.currentTimeMillis() - DAY_MS;
+        trackJobs.clear();
         for (Fix f : aprsAll) {
             if (f.timeMs < cutoff) continue;
+            if (isTracker(f.label)) { trackJobs.add(new String[]{f.label, aprsTrackUrl("a%2F" + f.label)}); continue; }
             if (calls.length() > 0) calls.append("%2C");
             calls.append("a%2F").append(f.label);
         }
-        if (calls.length() == 0) { clearTrack(); return; } // nothing heard on APRS in the last 24 h
+        if (calls.length() > 0) trackJobs.add(0, new String[]{"", aprsTrackUrl(calls.toString())});
+        else { aprsPts = new ArrayList<>(); redrawRoute(); } // Pete not heard on APRS in the last 24 h
+        if (trackJobs.isEmpty()) return;
         lastTrackLoadMs = System.currentTimeMillis();
         trackLoading = true;
-        trackWeb.loadUrl("https://aprs.fi/?call=" + calls + "&timerange=86400&tail=86400");
+        trackJob = 0;
+        cyclePete = null;
+        cycleTrackers = new JSONObject();
+        loadTrackJob();
     }
 
-    /** Polls the page until aprs.fi has drawn the route (up to ~20 s), then plots it. */
-    void readTrack(int attempt) {
+    void loadTrackJob() {
+        final int seq = ++trackSeq;
+        trackWeb.loadUrl(trackJobs.get(trackJob)[1]);
+        ui.postDelayed(() -> { if (seq == trackSeq && trackDoneSeq != seq) trackJobDone(seq, null); }, 45_000L); // never stall
+    }
+
+    /** Polls the page until aprs.fi has drawn the route (up to ~20 s). */
+    void readTrack(int attempt, int seq) {
+        if (seq != trackSeq || trackDoneSeq == seq || !trackLoading) return;
         trackWeb.evaluateJavascript(TRACK_JS, result -> {
+            if (seq != trackSeq || trackDoneSeq == seq) return;
             String json = null;
             try {
                 Object v = new JSONTokener(result).nextValue();
                 if (v instanceof String) json = (String) v;
             } catch (Exception ignored) { }
             if (json == null) {
-                if (attempt < 20) ui.postDelayed(() -> readTrack(attempt + 1), 1000);
-                else trackLoading = false;
+                if (attempt < 20) ui.postDelayed(() -> readTrack(attempt + 1, seq), 1000);
+                else trackJobDone(seq, null);
                 return;
             }
-            trackLoading = false;
-            try { drawTrack(new JSONArray(json)); } catch (Exception ignored) { }
-            final String route = json;
-            pool.execute(() -> uploadRoute(route));
+            trackJobDone(seq, json);
         });
     }
 
-    /** Sends the APRS route read from aprs.fi to the Find Pete relay, so the web app shows the same 24 h route. */
-    static void uploadRoute(String linesJson) {
-        HttpURLConnection c = null;
+    /** One page read (json null = failed: keep what was shown before); then the next job, or upload when all done. */
+    void trackJobDone(int seq, String json) {
+        if (seq != trackSeq || trackDoneSeq == seq) return;
+        trackDoneSeq = seq;
+        String who = trackJobs.get(trackJob)[0];
+        if (json != null) {
+            try {
+                JSONArray lines = new JSONArray(json);
+                if (who.isEmpty()) {
+                    aprsPts = routeFrom(lines, "APRS position");
+                    redrawRoute();
+                    cyclePete = json;
+                } else {
+                    trackerPts.put(who, routeFrom(lines, who));
+                    cycleTrackers.put(who, lines);
+                    redrawTrackers();
+                }
+            } catch (Exception ignored) { }
+        }
+        trackJob++;
+        if (trackJob < trackJobs.size()) { ui.post(this::loadTrackJob); return; }
+        trackLoading = false;
+        final String pete = cyclePete;
+        final JSONObject trk = cycleTrackers;
+        if (pete != null || trk.length() > 0) pool.execute(() -> uploadRoute(pete, trk));
+    }
+
+    /**
+     * Sends the routes read from aprs.fi to the Find Pete relay, so the web app shows the same 24 h routes:
+     * Pete's own (lines) and each GPS tracker's (trackers). Either may be left out when it couldn't be read.
+     */
+    static void uploadRoute(String linesJson, JSONObject trackers) {
         try {
-            byte[] data = ("{\"action\":\"route\",\"lines\":" + linesJson + "}").getBytes(StandardCharsets.UTF_8);
-            c = (HttpURLConnection) new URL(RELAY).openConnection();
+            JSONObject o = new JSONObject();
+            o.put("action", "route");
+            if (linesJson != null) o.put("lines", new JSONArray(linesJson));
+            if (trackers != null && trackers.length() > 0) o.put("trackers", trackers);
+            postRelay(o);
+        } catch (Exception ignored) {
+            // best effort: the app works the same without it
+        }
+    }
+
+    /** POSTs to the relay and returns its JSON reply (Apps Script answers the POST with a redirect to the reply). */
+    static JSONObject postRelay(JSONObject body) throws Exception {
+        byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
+        HttpURLConnection c = (HttpURLConnection) new URL(RELAY).openConnection();
+        String loc = null, resp = null;
+        try {
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
             c.setRequestMethod("POST");
             c.setDoOutput(true);
-            c.setInstanceFollowRedirects(false); // the relay stores the route on the POST itself; the redirect is only its reply
+            c.setInstanceFollowRedirects(false); // the relay acts on the POST itself; the redirect only fetches its reply
             c.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
             try (OutputStream out = c.getOutputStream()) { out.write(data); }
-            c.getResponseCode();
-        } catch (Exception ignored) {
-            // best effort: the app works the same without it
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400) loc = c.getHeaderField("Location");
+            else if (code == 200) try (InputStream in = c.getInputStream()) { resp = new String(readAll(in), StandardCharsets.UTF_8); }
+            else throw new Exception("HTTP " + code);
         } finally {
-            if (c != null) c.disconnect();
+            c.disconnect();
         }
+        if (loc != null) resp = httpGet(loc, "application/json");
+        if (resp == null) throw new Exception("no reply from the relay");
+        return new JSONObject(resp);
     }
 
     /** A track dot that shows a small box with its source and date/time when tapped (like Pete's symbol). */
@@ -805,14 +928,8 @@ public class MainActivity extends Activity {
         redrawRoute();
     }
 
-    void clearTrack() {
-        aprsPts = new ArrayList<>();
-        redrawRoute();
-    }
-
-    /** Dots joined by lines for every APRS route point from the last 24 hours. */
-    /** APRS route read from aprs.fi (all stations): points go into the one combined route. */
-    void drawTrack(JSONArray lines) throws Exception {
+    /** Route points from the last 24 hours read from aprs.fi (src = tap box title, or the tracker's label). */
+    List<RoutePt> routeFrom(JSONArray lines, String src) throws Exception {
         long cutoff = (System.currentTimeMillis() - DAY_MS) / 1000;
         List<RoutePt> l = new ArrayList<>();
         for (int i = 0; i < lines.length(); i++) {
@@ -826,11 +943,10 @@ public class MainActivity extends Activity {
                             && f.timeMs / 1000 >= cutoff) t = Math.max(t, f.timeMs / 1000);
                     if (t == 0) continue;
                 } else if (t < cutoff) continue;
-                l.add(new RoutePt(lat, lon, t * 1000L, "APRS position"));
+                l.add(new RoutePt(lat, lon, t * 1000L, src));
             }
         }
-        aprsPts = l;
-        redrawRoute();
+        return l;
     }
 
     /**
@@ -908,6 +1024,157 @@ public class MainActivity extends Activity {
         p.setColor(colour);
         c.drawCircle(size / 2f, size / 2f, size / 2f - dp(2), p);
         return b;
+    }
+
+    // ------------------------------------------------------------------ GPS trackers M0PTN-1 .. -4
+
+    /**
+     * Every tracker heard in the last 24 h: its own symbol (number in a circle of the tracker's colour, name above it
+     * once renamed) and its own 24 h route (line in the tracker's colour, points coloured by their own age).
+     * Rebuilt only when something changed, so an open tap box stays open; otherwise the points are just recoloured.
+     */
+    void redrawTrackers() {
+        if (map == null) return;
+        long cutoff = System.currentTimeMillis() - DAY_MS;
+        List<Fix> heard = new ArrayList<>();
+        for (Fix f : aprsAll) if (isTracker(f.label) && f.timeMs >= cutoff) heard.add(f);
+        java.util.Collections.sort(heard, (x, y) -> x.label.compareTo(y.label));
+        java.util.Map<String, List<RoutePt>> routes = new java.util.HashMap<>();
+        StringBuilder sig = new StringBuilder();
+        for (Fix f : heard) {
+            List<RoutePt> pts = new ArrayList<>();
+            List<RoutePt> r = trackerPts.get(f.label);
+            if (r != null) for (RoutePt p : r) if (p.t >= cutoff) pts.add(p);
+            java.util.Collections.sort(pts, (x, y) -> Long.compare(x.t, y.t));
+            List<RoutePt> clean = new ArrayList<>();
+            for (RoutePt p : pts) {
+                RoutePt last = clean.isEmpty() ? null : clean.get(clean.size() - 1);
+                if (last != null && Math.abs(last.lat - p.lat) < 1e-6 && Math.abs(last.lon - p.lon) < 1e-6) clean.set(clean.size() - 1, p);
+                else clean.add(p);
+            }
+            routes.put(f.label, clean);
+            sig.append(f.label).append('|').append(trackerName(f.label)).append('|').append(f.lat).append(',')
+                    .append(f.lon).append(',').append(f.timeMs).append(';');
+            for (RoutePt p : clean) sig.append(p.lat).append(',').append(p.lon).append(',').append(p.t).append(';');
+        }
+        if (!sig.toString().equals(trackerSig)) {
+            trackerSig = sig.toString();
+            map.getOverlays().removeAll(trackerOverlays);
+            trackerOverlays.clear();
+            for (Fix f : heard) {
+                int n = trackerNo(f.label), col = TRK_COL[n - 1];
+                String name = trackerName(f.label);
+                List<RoutePt> pts = routes.get(f.label);
+                if (pts.size() > 1) {
+                    List<GeoPoint> gps = new ArrayList<>();
+                    for (RoutePt p : pts) gps.add(new GeoPoint(p.lat, p.lon));
+                    Polyline pl = new Polyline(map);
+                    pl.setPoints(gps);
+                    pl.getOutlinePaint().setStrokeWidth(dp(3));
+                    pl.getOutlinePaint().setColor(col);
+                    pl.setInfoWindow(null);
+                    trackerOverlays.add(pl);
+                }
+                for (RoutePt p : pts) {
+                    Marker d = routePoint(new GeoPoint(p.lat, p.lon), null, name, p.t);
+                    d.setRelatedObject(p.t);
+                    trackerOverlays.add(d);
+                }
+                String named = trackerNames.containsKey(f.label) ? name : null;
+                Marker m = routePoint(new GeoPoint(f.lat, f.lon), null, name, f.timeMs);
+                Bitmap bm = trackerBitmap(n, named);
+                m.setIcon(new android.graphics.drawable.BitmapDrawable(getResources(), bm));
+                m.setAnchor(Marker.ANCHOR_CENTER, (bm.getHeight() - dp(52) * 4f / 128f) / bm.getHeight());
+                m.setInfoWindowAnchor(Marker.ANCHOR_CENTER, named != null ? dp(24) / (float) bm.getHeight() : 0f);
+                trackerOverlays.add(m);
+            }
+            if (!trackerOverlays.isEmpty()) {
+                int insertAt = marker == null ? map.getOverlays().size() : Math.max(0, map.getOverlays().indexOf(marker));
+                map.getOverlays().addAll(insertAt, trackerOverlays);
+            }
+        }
+        for (Overlay o : trackerOverlays) {
+            if (o instanceof Marker && ((Marker) o).getRelatedObject() instanceof Long)
+                ((Marker) o).setIcon(dotIcon(ageColourMs((Long) ((Marker) o).getRelatedObject())));
+        }
+        map.invalidate();
+    }
+
+    /**
+     * Tracker symbol: white round pin with the dash number, ring and number in the tracker's colour
+     * (same shape and size as Pete's symbols, 128 x 150 artwork at 52 dp wide). name != null: written above it.
+     */
+    Bitmap trackerBitmap(int n, String name) {
+        float w = dp(52), s = w / 128f, symH = 150 * s;
+        int col = TRK_COL[n - 1], txt = TRK_TXT[n - 1];
+        Paint lp = null;
+        float lw = 0, lh = 0, gap = dp(2);
+        if (name != null) {
+            lp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            lp.setTextSize(sp(12));
+            lp.setTypeface(Typeface.DEFAULT_BOLD);
+            lw = lp.measureText(name) + dp(14);
+            lh = dp(20);
+        }
+        int W = (int) Math.ceil(Math.max(w, lw) + 2), H = (int) Math.ceil(symH + (name != null ? lh + gap : 0));
+        Bitmap bm = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bm);
+        if (name != null) { // name label: white rounded box with a border in the tracker's colour
+            RectF r = new RectF((W - lw) / 2f, dp(1), (W + lw) / 2f, lh - dp(1));
+            Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bg.setColor(Color.WHITE);
+            c.drawRoundRect(r, dp(6), dp(6), bg);
+            bg.setStyle(Paint.Style.STROKE);
+            bg.setStrokeWidth(dp(1.5f));
+            bg.setColor(col);
+            c.drawRoundRect(r, dp(6), dp(6), bg);
+            lp.setColor(txt);
+            lp.setTextAlign(Paint.Align.CENTER);
+            Paint.FontMetrics fm = lp.getFontMetrics();
+            c.drawText(name, W / 2f, r.centerY() - (fm.ascent + fm.descent) / 2f, lp);
+        }
+        c.translate((W - w) / 2f, H - symH);
+        c.scale(s, s);
+        Path circle = new Path();
+        circle.addCircle(64, 64, 60, Path.Direction.CW);
+        Path tip = new Path();
+        tip.moveTo(50, 120);
+        tip.lineTo(64, 146);
+        tip.lineTo(78, 120);
+        tip.close();
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setColor(Color.WHITE);
+        c.drawPath(tip, fill);
+        c.drawPath(circle, fill);
+        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ring.setStyle(Paint.Style.STROKE);
+        ring.setStrokeWidth(5);
+        ring.setStrokeJoin(Paint.Join.ROUND);
+        ring.setColor(col);
+        c.save();
+        c.clipOutPath(circle);
+        c.drawPath(tip, ring);
+        c.restore();
+        c.drawPath(circle, ring);
+        Paint num = new Paint(Paint.ANTI_ALIAS_FLAG);
+        num.setColor(txt);
+        num.setTypeface(Typeface.DEFAULT_BOLD);
+        num.setTextSize(62);
+        num.setTextAlign(Paint.Align.CENTER);
+        c.drawText("-" + n, 64, 86, num);
+        return bm;
+    }
+
+    /** Tracker names from the relay (null = couldn't read them: keep the ones shown). */
+    void setTrackerNames(JSONObject names) {
+        if (names == null) return;
+        trackerNames.clear();
+        java.util.Iterator<String> it = names.keys();
+        while (it.hasNext()) {
+            String k = it.next(), v = names.optString(k, "").trim();
+            if (isTracker(k) && !v.isEmpty()) trackerNames.put(k, v);
+        }
+        redrawTrackers();
     }
 
     // ------------------------------------------------------------------ Message Pete (Garmin MapShare)
@@ -1014,19 +1281,150 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
-    /** "Info": Pete's APRS stations. */
+    /** "Info": every symbol the map can show, and the GPS trackers' names (can be changed here). */
     void showInfo() {
-        TextView t = text(14, TX, false);
-        t.setText("Pete's APRS stations\n\n"
-                + "M0PTN \u2013 Yaesu FTX-1\n"
-                + "M0PTN-7 \u2013 Handheld\n"
-                + "M0PTN-9 \u2013 Ford Ranger");
-        t.setPadding(dp(20), dp(12), dp(20), dp(12));
-        new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), dp(8));
+        box.addView(infoHeading("Pete's stations and sources"));
+        box.addView(infoRow(getDrawable(R.drawable.marker_gps), "Garmin inReach", "GPSMAP 66i"));
+        box.addView(infoRow(getDrawable(R.drawable.marker_ftx1), CALLSIGN, "Yaesu FTX-1"));
+        box.addView(infoRow(getDrawable(R.drawable.marker_radio), CALLSIGN + "-7", "Handheld"));
+        box.addView(infoRow(getDrawable(R.drawable.marker_truck), CALLSIGN + "-9", "Ford Ranger"));
+        box.addView(infoRow(getDrawable(R.drawable.marker_pin), "Other " + CALLSIGN + " suffixes", "APRS"));
+        TextView h2 = infoHeading("GPS trackers");
+        h2.setPadding(0, dp(16), 0, 0);
+        box.addView(h2);
+        TextView note = text(13, MUT, false);
+        note.setText("Shown separately from Pete. Names appear on the map and in the web app (up to "
+                + NAME_MAX + " characters). Clear sets it back to the number.");
+        note.setPadding(0, dp(2), 0, dp(4));
+        box.addView(note);
+        boolean canEdit = RELAY_KEY != null && !RELAY_KEY.isEmpty();
+        TextView status = text(13, MUT, false);
+        EditText[] fields = new EditText[4];
+        for (int i = 0; i < 4; i++) {
+            final String label = CALLSIGN + "-" + (i + 1);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(6), 0, 0);
+            ImageView iv = new ImageView(this);
+            iv.setImageBitmap(trackerBitmap(i + 1, null));
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            row.addView(iv, new LinearLayout.LayoutParams(dp(30), dp(36)));
+            TextView call = text(14, TX, true);
+            call.setText(label);
+            call.setPadding(dp(8), 0, dp(8), 0);
+            row.addView(call);
+            EditText et = field("-" + (i + 1), false);
+            et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+            et.setFilters(new android.text.InputFilter[]{ new android.text.InputFilter.LengthFilter(NAME_MAX) });
+            et.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            et.setPadding(dp(10), dp(7), dp(10), dp(7));
+            String cur = trackerNames.get(label);
+            et.setText(cur != null ? cur : "");
+            et.setEnabled(canEdit);
+            row.addView(et, new LinearLayout.LayoutParams(0, -2, 1f));
+            Button clear = button("Clear", false);
+            clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            clear.setPadding(dp(10), dp(7), dp(10), dp(7));
+            clear.setEnabled(canEdit);
+            clear.setOnClickListener(v -> {
+                et.setText("");
+                try { saveNames(new JSONObject().put(label, ""), status, null); } catch (Exception ignored) { }
+            });
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
+            cp.leftMargin = dp(6);
+            row.addView(clear, cp);
+            fields[i] = et;
+            box.addView(row);
+        }
+        if (!canEdit) status.setText("Changing names isn't set up in this build.");
+        status.setPadding(0, dp(8), 0, 0);
+        box.addView(status);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(box);
+        AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Info")
-                .setView(t)
-                .setPositiveButton("Back", null)
-                .show();
+                .setView(sv)
+                .setNegativeButton("Back", null);
+        if (canEdit) b.setPositiveButton("Save names", null);
+        AlertDialog dlg = b.create();
+        dlg.setOnShowListener(di -> {
+            Button save = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (save == null) return;
+            save.setOnClickListener(v -> { // stays open until the relay has saved them
+                JSONObject changed = new JSONObject();
+                try {
+                    for (int i = 0; i < 4; i++) {
+                        String label = CALLSIGN + "-" + (i + 1), now = fields[i].getText().toString().trim();
+                        String cur = trackerNames.get(label);
+                        if (!now.equals(cur != null ? cur : "")) changed.put(label, now);
+                    }
+                } catch (Exception ignored) { }
+                if (changed.length() == 0) { dlg.dismiss(); return; }
+                saveNames(changed, status, dlg::dismiss);
+            });
+        });
+        dlg.show();
+    }
+
+    TextView infoHeading(String s) {
+        TextView t = text(13, ACC, true);
+        t.setText(s.toUpperCase(Locale.UK));
+        t.setLetterSpacing(0.05f);
+        return t;
+    }
+
+    View infoRow(Drawable icon, String name, String what) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, 0);
+        ImageView iv = new ImageView(this);
+        iv.setImageDrawable(icon);
+        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        row.addView(iv, new LinearLayout.LayoutParams(dp(30), dp(36)));
+        TextView t = text(14, TX, false);
+        t.setText(name + " \u2013 " + what);
+        t.setPadding(dp(10), 0, 0, 0);
+        row.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        return row;
+    }
+
+    /** Saves tracker names on the relay (with this app's key); then everyone sees them. */
+    void saveNames(JSONObject names, TextView status, Runnable onSaved) {
+        status.setTextColor(MUT);
+        status.setText("Saving\u2026");
+        pool.execute(() -> {
+            String err = null;
+            JSONObject saved = null;
+            try {
+                JSONObject req = new JSONObject();
+                req.put("action", "names");
+                req.put("key", RELAY_KEY);
+                req.put("names", names);
+                JSONObject r = postRelay(req);
+                if (!r.optBoolean("ok", false)) throw new Exception(r.optString("error", "not saved"));
+                saved = r.optJSONObject("names");
+                if (saved == null) saved = new JSONObject();
+            } catch (Exception e) { err = shortErr(e); }
+            final String fe = err;
+            final JSONObject fs = saved;
+            ui.post(() -> {
+                if (fe != null) {
+                    status.setTextColor(BAD);
+                    status.setText("Not saved \u2013 " + fe);
+                    return;
+                }
+                setTrackerNames(fs);
+                status.setTextColor(GOOD);
+                status.setText("\u2713 Saved");
+                if (onSaved != null) {
+                    Toast.makeText(this, "Tracker names saved", Toast.LENGTH_SHORT).show();
+                    onSaved.run();
+                }
+            });
+        });
     }
 
     void showHistory() {
@@ -1062,6 +1460,10 @@ public class MainActivity extends Activity {
             List<Fix> gTrack = new ArrayList<>();
             try { g = fetchGarmin(gTrack); } catch (Exception e) { ge = shortErr(e); }
             try { a = fetchAprs(all); } catch (Exception e) { ae = shortErr(e); }
+            JSONObject nm = null;
+            try { nm = new JSONObject(httpGet(RELAY + "?a=names", "application/json")).optJSONObject("names"); }
+            catch (Exception ignored) { } // keep the names already shown
+            final JSONObject fnm = nm;
             final Fix fg = g, fa = a;
             final String fge = ge, fae = ae;
             ui.post(() -> {
@@ -1069,6 +1471,7 @@ public class MainActivity extends Activity {
                 if (fg != null || fge == null) { garmin = fg; drawGarminTrack(gTrack); }
                 garminErr = fge;
                 if (fa != null || fae == null) { aprs = fa; aprsAll = all; }
+                setTrackerNames(fnm);
                 aprsErr = fae;
                 loading = false;
                 lastRefreshMs = System.currentTimeMillis();
@@ -1188,7 +1591,10 @@ public class MainActivity extends Activity {
         return f.parse(s.length() >= 19 ? s.substring(0, 19) : s).getTime();
     }
 
-    /** Newest aprs.fi position across M0PTN and M0PTN-1 … M0PTN-15 (the API has no wildcard search). */
+    /**
+     * Newest aprs.fi position of Pete (M0PTN and M0PTN-5 … -15; the API has no wildcard search).
+     * all gets every station found, GPS trackers M0PTN-1 … -4 included (they are never Pete's position).
+     */
     static Fix fetchAprs(List<Fix> all) throws Exception {
         if (APRS_KEY == null || APRS_KEY.isEmpty()) throw new Exception("no aprs.fi API key in this build");
         StringBuilder names = new StringBuilder(CALLSIGN);
@@ -1215,6 +1621,7 @@ public class MainActivity extends Activity {
                 String cm = e.optString("comment", "");
                 fx.extra = cm.isEmpty() ? null : cm;
                 all.add(fx);
+                if (isTracker(fx.label)) continue;
                 if (best == null || fx.timeMs > best.timeMs) best = fx;
             }
         }
@@ -1279,7 +1686,8 @@ public class MainActivity extends Activity {
         best = b;
 
         tvGarminRow.setText(describe("Garmin", garmin, garminErr));
-        tvAprsRow.setText(describe("APRS (" + CALLSIGN + ", -1\u2026-15)", aprs, aprsErr));
+        tvAprsRow.setText(describe("APRS (" + CALLSIGN + ", -5\u2026-15)", aprs, aprsErr));
+        redrawTrackers();
         if (lastRefreshMs > 0) {
             setDot(dotGarmin, ageColour(garmin, garminErr));
             setDot(dotAprs, ageColour(aprs, aprsErr));
