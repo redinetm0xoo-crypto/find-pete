@@ -1,3 +1,12 @@
+v2.7 - 6 Dec 2026 (Android app and web app)
+- Direction arrows on the route lines (Pete's route and every GPS tracker's), in the same colour as the line.
+  Only a few at a time: more appear as you zoom in, fewer when zoomed out.
+- When Pete's latest position is more than 24 hours old, the card text (Last seen via ..., date/time,
+  how long ago and coordinates) turns red; "No location found" is red too. The distance stays orange.
+- Info: every symbol shown with the green ring (the Garmin one was blue), and the station types added:
+  Yaesu FTX-1 (Static Mobile), Handheld (Pedestrian Portable), Ford Ranger (Mobile).
+- Android: "Update" has moved from the bottom bar into the Version History box (tap the version number).
+
 v2.6 - 6 Dec 2026 (Android app and web app)
 - Smaller card at the bottom, so the map gets more of the screen. It shows "Last seen via ...", the distance,
   date/time, coordinates and Refresh. Tap the small triangle (or anywhere on the card) to expand it upwards
