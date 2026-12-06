@@ -52,6 +52,7 @@ import org.osmdroid.config.Configuration;
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
+import org.osmdroid.views.Projection;
 import org.osmdroid.views.overlay.Marker;
 import org.osmdroid.views.overlay.Overlay;
 import org.osmdroid.views.overlay.Polyline;
@@ -530,17 +531,10 @@ public class MainActivity extends Activity {
         TextView ver = text(13, ACC, true);
         ver.setText(underline("v" + BuildConfig.VERSION_NAME));
         ver.setOnClickListener(v -> showHistory());
-        TextView sep2 = text(13, MUT, false);
-        sep2.setText("   |   ");
-        TextView upd = text(13, ACC, true);
-        upd.setText(underline("Update"));
-        upd.setOnClickListener(v -> checkForUpdate(true)); // checks GitHub, then downloads and installs inside the app
         foot.addView(built);
         foot.addView(call);
         foot.addView(sep);
         foot.addView(ver);
-        foot.addView(sep2);
-        foot.addView(upd);
         TextView sep3 = text(13, MUT, false);
         sep3.setText("   |   ");
         TextView info = text(13, ACC, true);
@@ -976,6 +970,7 @@ public class MainActivity extends Activity {
                 pl.getOutlinePaint().setStrokeWidth(dp(3));
                 pl.setInfoWindow(null);
                 trackOverlays.add(pl);
+                trackOverlays.add(new ArrowOverlay(pl)); // direction arrows, same colour as the line
             }
             for (RoutePt p : pts) {
                 Marker d = routePoint(new GeoPoint(p.lat, p.lon), null, p.src, p.t);
@@ -1026,6 +1021,62 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    /**
+     * Direction arrows on a track line, worked out again every time the map is drawn, so they adapt to the zoom:
+     * one arrowhead in the middle of a stretch of line, only if that stretch is at least 40 dp long on screen and
+     * the arrow is at least 120 dp from the previous one. Same colour as the line (white edge).
+     */
+    class ArrowOverlay extends Overlay {
+        final Polyline line;
+        final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path arrow = new Path();
+        final android.graphics.Point pa = new android.graphics.Point(), pb = new android.graphics.Point();
+
+        ArrowOverlay(Polyline line) {
+            this.line = line;
+            edge.setColor(Color.WHITE);
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(dp(1.5f));
+            edge.setStrokeJoin(Paint.Join.ROUND);
+            float r = dp(8);
+            double back = Math.toRadians(140);
+            arrow.moveTo(r, 0);
+            arrow.lineTo((float) (0.9 * r * Math.cos(back)), (float) (0.9 * r * Math.sin(back)));
+            arrow.lineTo(-0.3f * r, 0);
+            arrow.lineTo((float) (0.9 * r * Math.cos(back)), (float) (-0.9 * r * Math.sin(back)));
+            arrow.close();
+        }
+
+        @Override
+        public void draw(Canvas c, MapView mv, boolean shadow) {
+            if (shadow) return;
+            List<GeoPoint> pts = line.getActualPoints();
+            if (pts == null || pts.size() < 2) return;
+            Projection pj = mv.getProjection();
+            fill.setColor(line.getOutlinePaint().getColor());
+            float minSeg = dp(40), spacing = dp(120);
+            float lastX = Float.NaN, lastY = Float.NaN;
+            pj.toPixels(pts.get(0), pa);
+            for (int i = 1; i < pts.size(); i++) {
+                pj.toPixels(pts.get(i), pb);
+                float dx = pb.x - pa.x, dy = pb.y - pa.y;
+                float len = (float) Math.hypot(dx, dy);
+                float mx = (pa.x + pb.x) / 2f, my = (pa.y + pb.y) / 2f;
+                if (len >= minSeg && (Float.isNaN(lastX) || Math.hypot(mx - lastX, my - lastY) >= spacing)) {
+                    c.save();
+                    c.translate(mx, my);
+                    c.rotate((float) Math.toDegrees(Math.atan2(dy, dx)));
+                    c.drawPath(arrow, edge);
+                    c.drawPath(arrow, fill);
+                    c.restore();
+                    lastX = mx;
+                    lastY = my;
+                }
+                pa.set(pb.x, pb.y);
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ GPS trackers M0PTN-1 .. -4
 
     /**
@@ -1074,6 +1125,7 @@ public class MainActivity extends Activity {
                     pl.getOutlinePaint().setColor(col);
                     pl.setInfoWindow(null);
                     trackerOverlays.add(pl);
+                    trackerOverlays.add(new ArrowOverlay(pl));
                 }
                 for (RoutePt p : pts) {
                     Marker d = routePoint(new GeoPoint(p.lat, p.lon), null, name, p.t);
@@ -1287,11 +1339,12 @@ public class MainActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(8), dp(20), dp(8));
         box.addView(infoHeading("Pete's stations and sources"));
-        box.addView(infoRow(getDrawable(R.drawable.marker_gps), "Garmin inReach", "GPSMAP 66i"));
-        box.addView(infoRow(getDrawable(R.drawable.marker_ftx1), CALLSIGN, "Yaesu FTX-1"));
-        box.addView(infoRow(getDrawable(R.drawable.marker_radio), CALLSIGN + "-7", "Handheld"));
-        box.addView(infoRow(getDrawable(R.drawable.marker_truck), CALLSIGN + "-9", "Ford Ranger"));
-        box.addView(infoRow(getDrawable(R.drawable.marker_pin), "Other " + CALLSIGN + " suffixes", "APRS"));
+        // All with the green ring (on the map the ring takes the age colour)
+        box.addView(infoRow(markerIcon(R.drawable.marker_gps, GOOD), "Garmin inReach", "GPSMAP 66i"));
+        box.addView(infoRow(markerIcon(R.drawable.marker_ftx1, GOOD), CALLSIGN, "Yaesu FTX-1 (Static Mobile)"));
+        box.addView(infoRow(markerIcon(R.drawable.marker_radio, GOOD), CALLSIGN + "-7", "Handheld (Pedestrian Portable)"));
+        box.addView(infoRow(markerIcon(R.drawable.marker_truck, GOOD), CALLSIGN + "-9", "Ford Ranger (Mobile)"));
+        box.addView(infoRow(markerIcon(R.drawable.marker_pin, GOOD), "Other " + CALLSIGN + " suffixes", "APRS"));
         TextView h2 = infoHeading("GPS trackers");
         h2.setPadding(0, dp(16), 0, 0);
         box.addView(h2);
@@ -1441,6 +1494,8 @@ public class MainActivity extends Activity {
         sv.addView(t);
         new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Version History")
+                // checks GitHub, then downloads and installs inside the app
+                .setNeutralButton("Update", (d, w) -> checkForUpdate(true))
                 .setView(sv)
                 .setPositiveButton("Back", null)
                 .show();
@@ -1698,7 +1753,7 @@ public class MainActivity extends Activity {
         if (b == null) {
             if (lastRefreshMs > 0) {
                 tvHeadline.setText("No location found");
-                tvHeadline.setTextColor(TX);
+                tvHeadline.setTextColor(BAD);
                 tvWhen.setText("");
             }
             updateDistance();
@@ -1708,7 +1763,10 @@ public class MainActivity extends Activity {
         String who = isGarmin ? b.source : "APRS " + b.label;
         // Tappable: Garmin opens Pete's MapShare page, APRS opens aprs.fi with every M0PTN station's 24 h track
         tvHeadline.setText("Last seen via " + who + " \u2197");
-        tvHeadline.setTextColor(TX);
+        // Red when Pete's latest position is more than 24 hours old (distance stays orange)
+        int txt = System.currentTimeMillis() - b.timeMs > DAY_MS ? BAD : TX;
+        tvHeadline.setTextColor(txt);
+        tvWhen.setTextColor(txt);
         tvWhen.setText(fmtTime(b.timeMs) + "  \u00b7  " + ago(b.timeMs)
                 + String.format(Locale.UK, "\n%.5f, %.5f", b.lat, b.lon));
 
