@@ -20,6 +20,8 @@ android {
         buildConfigField 'String', 'APRS_KEY', '"' + (System.getenv('FP_APRS_KEY') ?: '') + '"'
         // Pete's home "lat,lon" from the HOME_LOCATION repo secret (kept out of the public source).
         buildConfigField 'String', 'HOME_LOCATION', '"' + (System.getenv('FP_HOME_LOCATION') ?: '') + '"'
+        // Key that lets the app save GPS tracker names on the relay, from the RELAY_KEY repo secret.
+        buildConfigField 'String', 'RELAY_KEY', '"' + (System.getenv('FP_RELAY_KEY') ?: '') + '"'
     }
 
     signingConfigs {
